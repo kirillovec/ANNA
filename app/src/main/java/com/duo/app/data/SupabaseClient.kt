@@ -28,6 +28,10 @@ data class DuoMessage(
     val createdAt: String
 )
 
+data class DuoMemory(val id: String, val title: String, val note: String, val createdAt: String)
+data class DuoTask(val id: String, val title: String, val details: String, val done: Boolean, val createdAt: String)
+data class DuoWish(val id: String, val title: String, val done: Boolean, val createdAt: String)
+
 object SupabaseClient {
     val isConfigured: Boolean
         get() = BuildConfig.SUPABASE_URL.isNotBlank() &&
@@ -85,6 +89,101 @@ object SupabaseClient {
             senderId = row.getString("sender_id"),
             body = row.getString("body"),
             createdAt = row.getString("created_at")
+        )
+    }
+
+    suspend fun loadMemories(pairId: String, accessToken: String): List<DuoMemory> {
+        val rows = JSONArray(getRequest(
+            "/rest/v1/duo_memories?select=id,title,note,created_at&pair_id=eq.$pairId&order=created_at.asc",
+            accessToken
+        ))
+        return buildList {
+            for (i in 0 until rows.length()) {
+                val row = rows.getJSONObject(i)
+                add(DuoMemory(row.getString("id"), row.optString("title"), row.optString("note"), row.getString("created_at")))
+            }
+        }
+    }
+
+    suspend fun createMemory(pairId: String, userId: String, title: String, accessToken: String): DuoMemory {
+        val rows = JSONArray(request(
+            "/rest/v1/duo_memories?select=id,title,note,created_at",
+            JSONObject().put("pair_id", pairId).put("created_by", userId).put("title", title).put("note", ""),
+            accessToken,
+            "return=representation"
+        ))
+        if (rows.length() == 0) throw IOException("Сервер не подтвердил сохранение воспоминания")
+        val row = rows.getJSONObject(0)
+        return DuoMemory(row.getString("id"), row.optString("title"), row.optString("note"), row.getString("created_at"))
+    }
+
+    suspend fun loadTasks(pairId: String, accessToken: String): List<DuoTask> {
+        val rows = JSONArray(getRequest(
+            "/rest/v1/duo_tasks?select=id,title,details,is_done,created_at&pair_id=eq.$pairId&order=created_at.asc",
+            accessToken
+        ))
+        return buildList {
+            for (i in 0 until rows.length()) {
+                val row = rows.getJSONObject(i)
+                add(DuoTask(row.getString("id"), row.getString("title"), row.optString("details"), row.optBoolean("is_done"), row.getString("created_at")))
+            }
+        }
+    }
+
+    suspend fun createTask(pairId: String, userId: String, title: String, accessToken: String): DuoTask {
+        val rows = JSONArray(request(
+            "/rest/v1/duo_tasks?select=id,title,details,is_done,created_at",
+            JSONObject().put("pair_id", pairId).put("created_by", userId).put("title", title),
+            accessToken,
+            "return=representation"
+        ))
+        if (rows.length() == 0) throw IOException("Сервер не подтвердил создание задачи")
+        val row = rows.getJSONObject(0)
+        return DuoTask(row.getString("id"), row.getString("title"), row.optString("details"), row.optBoolean("is_done"), row.getString("created_at"))
+    }
+
+    suspend fun setTaskDone(taskId: String, done: Boolean, accessToken: String) {
+        request(
+            "/rest/v1/duo_tasks?id=eq.$taskId",
+            JSONObject().put("is_done", done),
+            accessToken,
+            "return=minimal",
+            "PATCH"
+        )
+    }
+
+    suspend fun loadWishes(pairId: String, accessToken: String): List<DuoWish> {
+        val rows = JSONArray(getRequest(
+            "/rest/v1/duo_wishes?select=id,title,is_done,created_at&pair_id=eq.$pairId&order=created_at.asc",
+            accessToken
+        ))
+        return buildList {
+            for (i in 0 until rows.length()) {
+                val row = rows.getJSONObject(i)
+                add(DuoWish(row.getString("id"), row.getString("title"), row.optBoolean("is_done"), row.getString("created_at")))
+            }
+        }
+    }
+
+    suspend fun createWish(pairId: String, userId: String, title: String, accessToken: String): DuoWish {
+        val rows = JSONArray(request(
+            "/rest/v1/duo_wishes?select=id,title,is_done,created_at",
+            JSONObject().put("pair_id", pairId).put("created_by", userId).put("title", title),
+            accessToken,
+            "return=representation"
+        ))
+        if (rows.length() == 0) throw IOException("Сервер не подтвердил сохранение желания")
+        val row = rows.getJSONObject(0)
+        return DuoWish(row.getString("id"), row.getString("title"), row.optBoolean("is_done"), row.getString("created_at"))
+    }
+
+    suspend fun setWishDone(wishId: String, done: Boolean, accessToken: String) {
+        request(
+            "/rest/v1/duo_wishes?id=eq.$wishId",
+            JSONObject().put("is_done", done),
+            accessToken,
+            "return=minimal",
+            "PATCH"
         )
     }
 
@@ -155,12 +254,12 @@ object SupabaseClient {
             }
         }
 
-    private suspend fun request(path: String, body: JSONObject, accessToken: String?, prefer: String? = null): String =
+    private suspend fun request(path: String, body: JSONObject, accessToken: String?, prefer: String? = null, method: String = "POST"): String =
         withContext(Dispatchers.IO) {
             if (!isConfigured) throw IOException("Supabase не настроен. Добавьте URL и publishable key в настройки сборки.")
             val endpoint = BuildConfig.SUPABASE_URL.trimEnd('/') + path
             val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
+                requestMethod = method
                 connectTimeout = 15_000
                 readTimeout = 20_000
                 doOutput = true
