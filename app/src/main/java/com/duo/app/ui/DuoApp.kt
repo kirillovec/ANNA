@@ -1,5 +1,16 @@
 package com.duo.app.ui
 
+import java.io.IOException
+import java.util.UUID
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.foundation.Image
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.net.Uri
+import android.graphics.BitmapFactory
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -442,11 +453,13 @@ private fun ChatScreen(store: LocalStore) {
 private fun MemoriesScreen(store: LocalStore) {
     var localItems by remember { mutableStateOf(store.read("memories")) }
     var remoteItems by remember { mutableStateOf<List<DuoMemory>>(emptyList()) }
+    var photoBitmaps by remember { mutableStateOf<Map<String, ImageBitmap>>(emptyMap()) }
     var title by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     val pairId = store.readText("supabase_pair_id")
     val userId = store.readText("supabase_user_id")
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     suspend fun activeToken(): String {
@@ -463,8 +476,57 @@ private fun MemoriesScreen(store: LocalStore) {
     suspend fun refreshMemories() {
         val token = activeToken()
         if (pairId.isBlank() || token.isBlank()) return
-        remoteItems = SupabaseClient.loadMemories(pairId, token)
-        status = "Обновлено · ${remoteItems.size} записей"
+        val loaded = SupabaseClient.loadMemories(pairId, token)
+        remoteItems = loaded
+        val images = mutableMapOf<String, ImageBitmap>()
+        loaded.forEach { memory ->
+            memory.mediaPath?.let { path ->
+                runCatching {
+                    val bytes = SupabaseClient.downloadMemoryPhoto(path, token)
+                    val options = BitmapFactory.Options().apply { inSampleSize = 3 }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
+                }.getOrNull()?.let { images[memory.id] = it }
+            }
+        }
+        photoBitmaps = images
+        status = "Обновлено · ${loaded.size} воспоминаний"
+    }
+
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                loading = true
+                try {
+                    if (pairId.isBlank() || userId.isBlank()) throw IOException("Сначала подключите второго участника.")
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IOException("Не удалось прочитать выбранное фото.")
+                    val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                    val extension = when (mime) {
+                        "image/png" -> "png"
+                        "image/webp" -> "webp"
+                        else -> "jpg"
+                    }
+                    val token = activeToken()
+                    val path = SupabaseClient.uploadMemoryPhoto(
+                        pairId, userId, "${UUID.randomUUID()}.$extension", mime, bytes, token
+                    )
+                    val memory = SupabaseClient.createMemory(
+                        pairId, userId, title.trim().ifBlank { "Фото" }, token, path
+                    )
+                    remoteItems = remoteItems + memory
+                    val options = BitmapFactory.Options().apply { inSampleSize = 3 }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()?.let { bitmap ->
+                        photoBitmaps = photoBitmaps + (memory.id to bitmap)
+                    }
+                    title = ""
+                    status = "Фото загружено в закрытое хранилище пары."
+                } catch (error: Exception) {
+                    status = error.message ?: "Не удалось загрузить фото."
+                } finally { loading = false }
+            }
+        }
     }
 
     LaunchedEffect(pairId) {
@@ -480,7 +542,7 @@ private fun MemoriesScreen(store: LocalStore) {
                 Text("Наш мир", fontSize = 28.sp, fontWeight = FontWeight.Bold)
                 Text(
                     if (pairId.isBlank()) "Личные заметки на этом устройстве."
-                    else "Общие воспоминания вашей пары.",
+                    else "Общие воспоминания и фото вашей пары.",
                     color = muted, fontSize = 12.sp
                 )
             }
@@ -496,43 +558,47 @@ private fun MemoriesScreen(store: LocalStore) {
             }
         }
         if (status.isNotBlank()) Text(status, color = muted, fontSize = 11.sp)
-        Spacer(Modifier.height(12.dp))
         OutlinedTextField(
             title, { title = it.take(300) },
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("Новое воспоминание") },
+            label = { Text("Название воспоминания") },
             shape = RoundedCornerShape(16.dp)
         )
-        Button(
-            onClick = {
-                val value = title.trim()
-                if (value.isNotEmpty()) {
-                    if (pairId.isNotBlank() && userId.isNotBlank() && store.readText("supabase_access_token").isNotBlank()) {
-                        scope.launch {
-                            loading = true
-                            try {
-                                val item = SupabaseClient.createMemory(pairId, userId, value, activeToken())
-                                remoteItems = remoteItems + item
-                                status = "Воспоминание сохранено для вашей пары."
-                            } catch (error: Exception) {
-                                localItems = localItems + value
-                                store.write("memories", localItems)
-                                status = "Нет связи. Воспоминание сохранено локально."
-                            } finally {
-                                title = ""
-                                loading = false
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = {
+                    val value = title.trim()
+                    if (value.isNotEmpty()) {
+                        if (pairId.isNotBlank() && userId.isNotBlank() && store.readText("supabase_access_token").isNotBlank()) {
+                            scope.launch {
+                                loading = true
+                                try {
+                                    val item = SupabaseClient.createMemory(pairId, userId, value, activeToken())
+                                    remoteItems = remoteItems + item
+                                    status = "Воспоминание сохранено для вашей пары."
+                                } catch (error: Exception) {
+                                    localItems = localItems + value
+                                    store.write("memories", localItems)
+                                    status = "Нет связи. Воспоминание сохранено локально."
+                                } finally { title = ""; loading = false }
                             }
+                        } else {
+                            localItems = localItems + value
+                            store.write("memories", localItems)
+                            title = ""
                         }
-                    } else {
-                        localItems = localItems + value
-                        store.write("memories", localItems)
-                        title = ""
                     }
-                }
-            },
-            enabled = title.isNotBlank() && !loading,
-            modifier = Modifier.fillMaxWidth()
-        ) { Text(if (loading) "Сохранение…" else "Сохранить") }
+                },
+                enabled = title.isNotBlank() && !loading,
+                modifier = Modifier.weight(1f)
+            ) { Text("Сохранить текст") }
+            OutlinedButton(
+                onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                enabled = pairId.isNotBlank() && userId.isNotBlank() && !loading,
+                modifier = Modifier.weight(1f)
+            ) { Text(if (loading) "Загрузка…" else "Добавить фото") }
+        }
+        if (pairId.isBlank()) Text("Для общей фотогалереи сначала подключите второго участника.", color = muted, fontSize = 11.sp)
         Spacer(Modifier.height(12.dp))
         if (remoteItems.isEmpty() && localItems.isEmpty()) {
             Text("Пока нет записей. Сохраните первый важный момент.", color = muted)
@@ -542,7 +608,16 @@ private fun MemoriesScreen(store: LocalStore) {
                 Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp)) {
                         Text(item.title)
-                        Text("Общее воспоминание", color = muted, fontSize = 10.sp)
+                        photoBitmaps[item.id]?.let { bitmap ->
+                            Spacer(Modifier.height(8.dp))
+                            Image(
+                                bitmap = bitmap,
+                                contentDescription = item.title,
+                                modifier = Modifier.fillMaxWidth().height(190.dp),
+                                contentScale = ContentScale.Crop
+                            )
+                        }
+                        Text(if (item.mediaPath != null) "Фото в закрытом хранилище" else "Общее воспоминание", color = muted, fontSize = 10.sp)
                     }
                 }
             }
