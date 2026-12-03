@@ -13,7 +13,7 @@ A private, Android-first shared space for two people. Built with Kotlin and Jetp
 
 ## Current limitations
 
-Version 0.2.0 is a local MVP, not a finished production app. Local records are encrypted and persist on the current device only. They are not sent to another person or synchronized. Real account creation, pair invitations, cross-device chat, photo upload, calendar, shopping, budget, relationship games, realtime, retryable offline sync, and push notifications remain to be implemented.
+Version 0.2.0 is a local MVP, not a finished production app. Local records are encrypted and persist on the current device only. They are not sent to another person or synchronized. Supabase email registration/login and pair invitation RPC calls are wired in the Android client. They remain inactive until a Supabase project is provisioned, migrations are applied, and the two public client settings are added as GitHub Actions secrets. Cross-device chat/data sync, photo upload, calendar, shopping, budget, relationship games, realtime subscriptions, retryable offline sync, and push notifications remain to be implemented.
 
 ## Build
 
@@ -35,7 +35,7 @@ The repository now includes:
 - `SUPABASE_SETUP.md`: project setup and client-key safety instructions.
 - `ARCHITECTURE.md`: target architecture and offline-sync/security boundaries.
 
-The migration is committed but **has not been applied to a live Supabase project or tested against a provisioned database**. The Android app does not yet call these RPCs or synchronize data. Follow the setup guide before attempting integration.
+The migration is committed but **has not been applied to a live Supabase project or tested against a provisioned database**. The Android client now calls Supabase Auth and the invite RPCs when configured. The SQL migrations have not been applied to a live project, and the app does not yet synchronize chat, memories, tasks or media. Follow the setup guide to activate account and pairing flows.
 
 ## Build status
 
