@@ -28,7 +28,7 @@ data class DuoMessage(
     val createdAt: String
 )
 
-data class DuoMemory(val id: String, val title: String, val note: String, val createdAt: String)
+data class DuoMemory(val id: String, val title: String, val note: String, val mediaPath: String?, val createdAt: String)
 data class DuoTask(val id: String, val title: String, val details: String, val done: Boolean, val createdAt: String)
 data class DuoWish(val id: String, val title: String, val done: Boolean, val createdAt: String)
 data class DuoMood(val id: String, val userId: String, val mood: Int, val note: String, val createdAt: String)
@@ -96,29 +96,74 @@ object SupabaseClient {
         )
     }
 
+    suspend fun uploadMemoryPhoto(pairId: String, userId: String, fileName: String, mimeType: String, bytes: ByteArray, accessToken: String): String =
+        withContext(Dispatchers.IO) {
+            if (!isConfigured) throw IOException("Supabase не настроен.")
+            if (bytes.size > 20 * 1024 * 1024) throw IOException("Фото больше 20 МБ.")
+            val objectPath = "$pairId/$userId/$fileName"
+            val endpoint = BuildConfig.SUPABASE_URL.trimEnd('/') + "/storage/v1/object/duo-private/$objectPath"
+            val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 20_000
+                readTimeout = 30_000
+                doOutput = true
+                setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                setRequestProperty("Authorization", "Bearer $accessToken")
+                setRequestProperty("Content-Type", mimeType)
+                setRequestProperty("x-upsert", "false")
+            }
+            try {
+                connection.outputStream.use { it.write(bytes) }
+                val status = connection.responseCode
+                if (status !in 200..299) {
+                    val response = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    throw IOException(runCatching { JSONObject(response).optString("message") }.getOrDefault("Ошибка загрузки фото: HTTP $status"))
+                }
+                objectPath
+            } finally { connection.disconnect() }
+        }
+
+    suspend fun downloadMemoryPhoto(objectPath: String, accessToken: String): ByteArray =
+        withContext(Dispatchers.IO) {
+            if (!isConfigured) throw IOException("Supabase не настроен.")
+            val endpoint = BuildConfig.SUPABASE_URL.trimEnd('/') + "/storage/v1/object/authenticated/duo-private/$objectPath"
+            val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 15_000
+                readTimeout = 30_000
+                setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                setRequestProperty("Authorization", "Bearer $accessToken")
+            }
+            try {
+                val status = connection.responseCode
+                if (status !in 200..299) throw IOException("Не удалось загрузить фото: HTTP $status")
+                connection.inputStream.use { it.readBytes() }
+            } finally { connection.disconnect() }
+        }
+
     suspend fun loadMemories(pairId: String, accessToken: String): List<DuoMemory> {
         val rows = JSONArray(getRequest(
-            "/rest/v1/duo_memories?select=id,title,note,created_at&pair_id=eq.$pairId&order=created_at.asc",
+            "/rest/v1/duo_memories?select=id,title,note,media_path,created_at&pair_id=eq.$pairId&order=created_at.asc",
             accessToken
         ))
         return buildList {
             for (i in 0 until rows.length()) {
                 val row = rows.getJSONObject(i)
-                add(DuoMemory(row.getString("id"), row.optString("title"), row.optString("note"), row.getString("created_at")))
+                add(DuoMemory(row.getString("id"), row.optString("title"), row.optString("note"), row.optString("media_path").takeIf { it.isNotBlank() }, row.getString("created_at")))
             }
         }
     }
 
-    suspend fun createMemory(pairId: String, userId: String, title: String, accessToken: String): DuoMemory {
+    suspend fun createMemory(pairId: String, userId: String, title: String, accessToken: String, mediaPath: String? = null): DuoMemory {
         val rows = JSONArray(request(
-            "/rest/v1/duo_memories?select=id,title,note,created_at",
-            JSONObject().put("pair_id", pairId).put("created_by", userId).put("title", title).put("note", ""),
+            "/rest/v1/duo_memories?select=id,title,note,media_path,created_at",
+            JSONObject().put("pair_id", pairId).put("created_by", userId).put("title", title).put("note", "").apply { if (mediaPath != null) put("media_path", mediaPath) },
             accessToken,
             "return=representation"
         ))
         if (rows.length() == 0) throw IOException("Сервер не подтвердил сохранение воспоминания")
         val row = rows.getJSONObject(0)
-        return DuoMemory(row.getString("id"), row.optString("title"), row.optString("note"), row.getString("created_at"))
+        return DuoMemory(row.getString("id"), row.optString("title"), row.optString("note"), row.optString("media_path").takeIf { it.isNotBlank() }, row.getString("created_at"))
     }
 
     suspend fun loadTasks(pairId: String, accessToken: String): List<DuoTask> {
