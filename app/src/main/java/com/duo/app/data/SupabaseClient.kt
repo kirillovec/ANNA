@@ -33,6 +33,8 @@ data class DuoTask(val id: String, val title: String, val details: String, val d
 data class DuoWish(val id: String, val title: String, val done: Boolean, val createdAt: String)
 data class DuoMood(val id: String, val userId: String, val mood: Int, val note: String, val createdAt: String)
 data class DuoShoppingItem(val id: String, val title: String, val quantity: String, val bought: Boolean, val createdAt: String)
+data class DuoEvent(val id: String, val title: String, val details: String, val startsAt: String, val createdAt: String)
+data class DuoExpense(val id: String, val title: String, val amountMinor: Long, val currency: String, val spentAt: String)
 
 object SupabaseClient {
     val isConfigured: Boolean
@@ -150,6 +152,57 @@ object SupabaseClient {
             JSONObject().put("input_task_id", taskId).put("input_is_done", done),
             accessToken
         )
+    }
+
+    suspend fun loadEvents(pairId: String, accessToken: String): List<DuoEvent> {
+        val rows = JSONArray(getRequest(
+            "/rest/v1/duo_events?select=id,title,details,starts_at,created_at&pair_id=eq.$pairId&order=starts_at.asc",
+            accessToken
+        ))
+        return buildList {
+            for (i in 0 until rows.length()) {
+                val row = rows.getJSONObject(i)
+                add(DuoEvent(row.getString("id"), row.getString("title"), row.optString("details"), row.getString("starts_at"), row.getString("created_at")))
+            }
+        }
+    }
+
+    suspend fun createEvent(pairId: String, userId: String, title: String, startsAt: String, accessToken: String): DuoEvent {
+        val rows = JSONArray(request(
+            "/rest/v1/duo_events?select=id,title,details,starts_at,created_at",
+            JSONObject().put("pair_id", pairId).put("created_by", userId).put("title", title).put("starts_at", startsAt),
+            accessToken,
+            "return=representation"
+        ))
+        if (rows.length() == 0) throw IOException("Сервер не подтвердил создание события")
+        val row = rows.getJSONObject(0)
+        return DuoEvent(row.getString("id"), row.getString("title"), row.optString("details"), row.getString("starts_at"), row.getString("created_at"))
+    }
+
+    suspend fun loadExpenses(pairId: String, accessToken: String): List<DuoExpense> {
+        val rows = JSONArray(getRequest(
+            "/rest/v1/duo_expenses?select=id,title,amount_minor,currency,spent_at&pair_id=eq.$pairId&order=spent_at.desc",
+            accessToken
+        ))
+        return buildList {
+            for (i in 0 until rows.length()) {
+                val row = rows.getJSONObject(i)
+                add(DuoExpense(row.getString("id"), row.getString("title"), row.getLong("amount_minor"), row.optString("currency", "RUB"), row.getString("spent_at")))
+            }
+        }
+    }
+
+    suspend fun createExpense(pairId: String, userId: String, title: String, amountMinor: Long, spentAt: String, accessToken: String): DuoExpense {
+        val rows = JSONArray(request(
+            "/rest/v1/duo_expenses?select=id,title,amount_minor,currency,spent_at",
+            JSONObject().put("pair_id", pairId).put("created_by", userId).put("title", title)
+                .put("amount_minor", amountMinor).put("currency", "RUB").put("spent_at", spentAt),
+            accessToken,
+            "return=representation"
+        ))
+        if (rows.length() == 0) throw IOException("Сервер не подтвердил расход")
+        val row = rows.getJSONObject(0)
+        return DuoExpense(row.getString("id"), row.getString("title"), row.getLong("amount_minor"), row.optString("currency", "RUB"), row.getString("spent_at"))
     }
 
     suspend fun loadShoppingItems(pairId: String, accessToken: String): List<DuoShoppingItem> {
