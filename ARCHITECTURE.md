@@ -5,7 +5,7 @@
 - UI разделён на Home, Chat, Memories, Shared Life, Closer.
 - Current 0.2 local MVP: encrypted SharedPreferences via AndroidX Security Crypto / Android Keystore for messages, memories, tasks, mood and wishes; legacy unencrypted v0.1 preferences are migrated and cleared after migration.
 - Next local-first layer: Room for durable offline entities; WorkManager for retryable sync; DataStore for preferences/session metadata.
-- Supabase Auth + Postgres + Realtime + private Storage for shared state and media.
+- Supabase Auth + Postgres REST for account, pair invitations and basic chat; Realtime + private Storage remain planned for shared state and media.
 - Repository interfaces isolate UI from remote provider and allow a local demo mode.
 
 ## Data ownership and isolation
@@ -30,4 +30,4 @@
 - Provide account deletion, data export, privacy policy, and backup/restore procedure before public release.
 
 ## Current implementation boundary
-The current 0.1.x APK is a local-only MVP: chat drafts, memories, tasks, mood and wishes are stored on-device; local data export and erase controls are available. Local records are encrypted at rest. The SQL migrations are a backend foundation, not a deployed service. Authentication, RPC wiring, realtime subscriptions, offline queue, media upload, and production QA remain implementation work.
+The current 0.3.0 APK is a local-first MVP. Account registration/login, invite creation/acceptance, and basic message send/load are wired to Supabase when configured; chat refresh is manual and failed sends fall back to local storage without automatic retry. Memories, tasks, mood and wishes remain local. Local records and auth tokens are encrypted at rest; export and local erase controls are available. The SQL migrations are not deployed to a live project. Realtime, robust offline queue, media upload, the other shared-data endpoints, and production QA remain implementation work.
