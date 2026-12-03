@@ -171,7 +171,7 @@ private fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
         }
         SectionCard(
             "Локальная защита",
-            "Личные записи шифруются на устройстве с использованием Android Keystore. Данные не отправляются на сервер.",
+            "Локальные записи и токены шифруются через Android Keystore. При включённом Supabase общие данные передаются по HTTPS и защищены RLS.",
             Icons.Rounded.Lock
         )
         SectionCard(
@@ -192,7 +192,7 @@ private fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
         ) {
             Icon(Icons.Rounded.IosShare, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            Text("Экспортировать мои данные")
+            Text("Экспортировать локальные данные")
         }
         OutlinedButton(
             onClick = { confirmDelete = true },
