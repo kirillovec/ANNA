@@ -1,0 +1,65 @@
+-- Run after applying migrations 0001 through 0007 in Supabase SQL Editor.
+-- This is a read-only smoke check: it does not create test users or modify app data.
+do $$
+declare
+  table_name text;
+  required_tables text[] := array[
+    'duo_pairs',
+    'duo_pair_members',
+    'duo_invites',
+    'duo_messages',
+    'duo_memories',
+    'duo_tasks',
+    'duo_events',
+    'duo_shopping_items',
+    'duo_expenses',
+    'duo_moods',
+    'duo_wishes',
+    'duo_answers'
+  ];
+begin
+  foreach table_name in array required_tables loop
+    if to_regclass(format('public.%I', table_name)) is null then
+      raise exception 'Missing required table: public.%', table_name;
+    end if;
+
+    if not (
+      select c.relrowsecurity
+      from pg_class c
+      where c.oid = to_regclass(format('public.%I', table_name))
+    ) then
+      raise exception 'Row Level Security is not enabled on public.%', table_name;
+    end if;
+  end loop;
+
+  if not has_function_privilege('authenticated', 'public.duo_create_pair_invite()', 'EXECUTE') then
+    raise exception 'authenticated cannot execute duo_create_pair_invite';
+  end if;
+  if not has_function_privilege('authenticated', 'public.duo_accept_pair_invite(text)', 'EXECUTE') then
+    raise exception 'authenticated cannot execute duo_accept_pair_invite';
+  end if;
+  if not has_function_privilege('authenticated', 'public.duo_set_task_done(uuid,boolean)', 'EXECUTE') then
+    raise exception 'authenticated cannot execute duo_set_task_done';
+  end if;
+  if not has_function_privilege('authenticated', 'public.duo_set_shopping_bought(uuid,boolean)', 'EXECUTE') then
+    raise exception 'authenticated cannot execute duo_set_shopping_bought';
+  end if;
+  if not has_function_privilege('authenticated', 'public.duo_set_wish_done(uuid,boolean)', 'EXECUTE') then
+    raise exception 'authenticated cannot execute duo_set_wish_done';
+  end if;
+
+  if not exists (
+    select 1 from storage.buckets
+    where id = 'duo-private' and public = false
+  ) then
+    raise exception 'Private Storage bucket duo-private is missing or public';
+  end if;
+
+  if not has_table_privilege('authenticated', 'public.duo_messages', 'SELECT')
+     or not has_table_privilege('authenticated', 'public.duo_messages', 'INSERT') then
+    raise exception 'authenticated is missing required chat table privileges';
+  end if;
+end;
+$$;
+
+select 'Supabase schema, RLS, RPC and private Storage checks passed.' as backend_verification;
