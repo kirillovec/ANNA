@@ -21,3 +21,17 @@ Every push to `main` or `master` runs the Android CI workflow. On success, downl
 ## Backend security
 
 When Supabase integration is implemented, use Row Level Security and only a publishable/anon client key in the app. Never embed a Supabase service-role key in the APK.
+
+
+## Backend foundation (v0.2 preparation)
+
+The repository now includes:
+- `supabase/migrations/0001_duo_schema.sql`: pair membership, one-time invite RPCs, messages, memories, tasks, events, shopping, expenses, moods, wishes, answers, RLS policies, and a private media bucket.
+- `SUPABASE_SETUP.md`: project setup and client-key safety instructions.
+- `ARCHITECTURE.md`: target architecture and offline-sync/security boundaries.
+
+The migration is committed but **has not been applied to a live Supabase project or tested against a provisioned database**. The Android app does not yet call these RPCs or synchronize data. Follow the setup guide before attempting integration.
+
+## Build status
+
+The debug APK build has passed in GitHub Actions. The APK is a development build and is not release-signed. A production release still requires backend integration, functional tests, a release signing key stored outside source control, privacy/data-deletion flows, and release QA.
