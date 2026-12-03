@@ -1045,8 +1045,8 @@ private fun CloserScreen(store: LocalStore) {
                                     scope.launch {
                                         loading = true
                                         try {
-                                            val questionId = UUID.nameUUIDFromBytes(question.toByteArray()).toString()
-                                            val saved = SupabaseClient.createAnswer(pairId, userId, questionId, answerValue, activeToken())
+                                            val questionKey = question
+                                            val saved = SupabaseClient.createAnswer(pairId, userId, questionKey, answerValue, activeToken())
                                             remoteAnswers = listOf(saved) + remoteAnswers
                                             status = "Ответ сохранён и доступен участнику пары."
                                         } catch (error: Exception) {
@@ -1067,8 +1067,8 @@ private fun CloserScreen(store: LocalStore) {
                 }
             }
         }
-        val currentQuestionId = UUID.nameUUIDFromBytes(questions[questionIndex].toByteArray()).toString()
-        remoteAnswers.filter { it.questionId == currentQuestionId }.forEach { entry ->
+        val currentQuestionKey = questions[questionIndex]
+        remoteAnswers.filter { it.questionKey == currentQuestionKey }.forEach { entry ->
             Text(
                 "${if (entry.userId == userId) "Вы" else "Партнёр"}: ${entry.answer}",
                 color = muted, fontSize = 12.sp
