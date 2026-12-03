@@ -1,5 +1,8 @@
 package com.duo.app.ui
 
+import android.graphics.Bitmap
+import android.graphics.Color
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -10,6 +13,8 @@ import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
@@ -19,6 +24,8 @@ import androidx.compose.ui.unit.sp
 import com.duo.app.data.DuoAuthSession
 import com.duo.app.data.SupabaseClient
 import kotlinx.coroutines.launch
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.MultiFormatWriter
 
 @Composable
 internal fun PairingScreen(store: LocalStore, onBack: () -> Unit) {
@@ -26,6 +33,7 @@ internal fun PairingScreen(store: LocalStore, onBack: () -> Unit) {
     var password by remember { mutableStateOf("") }
     var inviteCode by remember { mutableStateOf("") }
     var createdCode by remember { mutableStateOf("") }
+    var qrBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var status by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var accessToken by remember { mutableStateOf(store.readText("supabase_access_token")) }
@@ -147,6 +155,7 @@ internal fun PairingScreen(store: LocalStore, onBack: () -> Unit) {
                                 try {
                                     val invite = SupabaseClient.createInvite(currentToken())
                                     createdCode = invite.code
+                                    qrBitmap = createInviteQr(invite.code)
                                     store.writeText("supabase_pair_id", invite.pairId)
                                     status = "Код действует до ${invite.expiresAt}."
                                 } catch (error: Exception) {
@@ -158,6 +167,14 @@ internal fun PairingScreen(store: LocalStore, onBack: () -> Unit) {
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Создать приглашение") }
                     if (createdCode.isNotBlank()) {
+                        qrBitmap?.let { qr ->
+                            Image(
+                                bitmap = qr.asImageBitmap(),
+                                contentDescription = "QR-код приглашения DUO",
+                                modifier = Modifier.fillMaxWidth().height(210.dp),
+                                contentScale = ContentScale.Fit
+                            )
+                        }
                         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             Text(createdCode, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
                             IconButton(onClick = { clipboard.setText(AnnotatedString(createdCode)) }) {
@@ -207,6 +224,7 @@ internal fun PairingScreen(store: LocalStore, onBack: () -> Unit) {
                                 accessToken = ""
                                 refreshToken = ""
                                 createdCode = ""
+                                qrBitmap = null
                                 status = "Вы вышли из аккаунта."
                                 loading = false
                             }
@@ -229,3 +247,14 @@ internal fun PairingScreen(store: LocalStore, onBack: () -> Unit) {
         )
     }
 }
+
+private fun createInviteQr(value: String): Bitmap? = runCatching {
+    val matrix = MultiFormatWriter().encode(value, BarcodeFormat.QR_CODE, 512, 512)
+    Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888).apply {
+        for (y in 0 until 512) {
+            for (x in 0 until 512) {
+                setPixel(x, y, if (matrix[x, y]) Color.BLACK else Color.WHITE)
+            }
+        }
+    }
+}.getOrNull()
