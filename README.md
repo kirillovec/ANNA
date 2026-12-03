@@ -5,12 +5,15 @@ A private, Android-first shared space for two people. Built with Kotlin and Jetp
 ## Included in this repository
 
 - Five-section app shell: Home, Chat, Memories, Shared Life, and Closer.
-- Pairing screen scaffold with clearly marked demo-only invitation code.
+- Local-only chat drafts, memories, tasks, mood and wishes with on-device persistence.
+- Encrypted local storage using AndroidX Security Crypto / Android Keystore, including migration from the earlier plaintext local store.
+- Settings screen with text export and confirmed local-data deletion.
+- Pairing screen that explicitly explains server setup is required; no fake invite codes are generated.
 - Android Gradle project and GitHub Actions workflow that builds a debug APK and uploads it as the `DUO-debug-apk` artifact.
 
 ## Current limitations
 
-This is an early UI/build scaffold, not a finished production app. The pairing code is not real and does not connect devices. Chat, media sync, calendar, budget, games, authentication, realtime, offline sync, and push notifications are not yet implemented. Do not treat demo data as shared or persistent.
+Version 0.2.0 is a local MVP, not a finished production app. Local records are encrypted and persist on the current device only. They are not sent to another person or synchronized. Real account creation, pair invitations, cross-device chat, photo upload, calendar, shopping, budget, relationship games, realtime, retryable offline sync, and push notifications remain to be implemented.
 
 ## Build
 
@@ -26,7 +29,9 @@ When Supabase integration is implemented, use Row Level Security and only a publ
 ## Backend foundation (v0.2 preparation)
 
 The repository now includes:
-- `supabase/migrations/0001_duo_schema.sql`: pair membership, one-time invite RPCs, messages, memories, tasks, events, shopping, expenses, moods, wishes, answers, RLS policies, and a private media bucket.
+- `supabase/migrations/0001_duo_schema.sql`: initial schema, pair membership, one-time invite RPCs, shared content tables, RLS policies, and a private media bucket.
+- `0002_serialize_invite_acceptance.sql`: serializes invite acceptance per pair to prevent concurrent overfilling.
+- `0003_shared_content_permissions.sql`: allows both pair members to manage shared plans and lists while keeping creator identity immutable.
 - `SUPABASE_SETUP.md`: project setup and client-key safety instructions.
 - `ARCHITECTURE.md`: target architecture and offline-sync/security boundaries.
 
@@ -34,4 +39,4 @@ The migration is committed but **has not been applied to a live Supabase project
 
 ## Build status
 
-The debug APK build has passed in GitHub Actions. The APK is a development build and is not release-signed. A production release still requires backend integration, functional tests, a release signing key stored outside source control, privacy/data-deletion flows, and release QA.
+The debug APK build has passed in GitHub Actions. The APK is a development build and is not release-signed. Local export and deletion are implemented; production account deletion and backend data-retention policies still need implementation. A production release still requires backend integration, database/RLS tests, functional tests, a release signing key stored outside source control, privacy policy, and release QA.
