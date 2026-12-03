@@ -2,6 +2,8 @@ package com.duo.app.data
 
 import com.duo.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -38,6 +40,13 @@ data class DuoEvent(val id: String, val title: String, val details: String, val 
 data class DuoExpense(val id: String, val title: String, val amountMinor: Long, val currency: String, val spentAt: String)
 
 object SupabaseClient {
+    // Supabase rotates refresh tokens. Reuse a refresh result briefly when two
+    // UI screens race with the same persisted token.
+    private val refreshMutex = Mutex()
+    private var lastRefreshInput: String? = null
+    private var lastRefreshSession: DuoAuthSession? = null
+    private var lastRefreshAtMs: Long = 0L
+
     val isConfigured: Boolean
         get() = BuildConfig.SUPABASE_URL.isNotBlank() &&
             BuildConfig.SUPABASE_PUBLISHABLE_KEY.isNotBlank()
@@ -48,11 +57,32 @@ object SupabaseClient {
     suspend fun signIn(email: String, password: String): DuoAuthSession =
         authRequest("token?grant_type=password", JSONObject().put("email", email).put("password", password))
 
-    suspend fun refreshSession(refreshToken: String): DuoAuthSession =
-        authRequest("token?grant_type=refresh_token", JSONObject().put("refresh_token", refreshToken))
+    suspend fun refreshSession(refreshToken: String): DuoAuthSession = refreshMutex.withLock {
+        val now = System.currentTimeMillis()
+        if (refreshToken == lastRefreshInput && now - lastRefreshAtMs < 10_000L) {
+            lastRefreshSession?.let { return@withLock it }
+        }
+
+        val refreshed = authRequest(
+            "token?grant_type=refresh_token",
+            JSONObject().put("refresh_token", refreshToken)
+        )
+        lastRefreshInput = refreshToken
+        lastRefreshSession = refreshed
+        lastRefreshAtMs = System.currentTimeMillis()
+        refreshed
+    }
 
     suspend fun signOut(accessToken: String) {
-        request("/auth/v1/logout", JSONObject(), accessToken)
+        try {
+            request("/auth/v1/logout", JSONObject(), accessToken)
+        } finally {
+            refreshMutex.withLock {
+                lastRefreshInput = null
+                lastRefreshSession = null
+                lastRefreshAtMs = 0L
+            }
+        }
     }
 
     suspend fun loadMessages(pairId: String, accessToken: String): List<DuoMessage> {
