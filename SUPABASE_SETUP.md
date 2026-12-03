@@ -13,12 +13,19 @@
 3. Выполните запросы и убедитесь, что нет ошибок.
 4. В Authentication → Providers включите Email. Для MVP можно отключить подтверждение email только для тестового проекта; перед публичным релизом включить подтверждение и настроить SMTP.
 
-## 3. Секреты Android
-В приложение разрешено добавлять только:
-- `SUPABASE_URL`
-- `SUPABASE_PUBLISHABLE_KEY` (или anon key)
+## 3. Подключить Android-сборку
 
-**Никогда не добавляйте service_role key, пароль БД или JWT secret в Android, GitHub Actions artifacts или публичные файлы.** Мобильный APK нельзя считать защищённым хранилищем секретов.
+В приложении подготовлены Supabase Auth (регистрация/вход), обновление сессии и RPC для создания/принятия приглашения.
+
+1. В GitHub откройте репозиторий `kirillovec/DUO-Android`.
+2. Перейдите в Settings → Secrets and variables → Actions.
+3. Создайте repository secrets:
+   - `SUPABASE_URL` — Project URL из Supabase.
+   - `SUPABASE_PUBLISHABLE_KEY` — publishable key (или legacy anon key).
+4. Запустите Actions → Android CI → Run workflow либо отправьте новый commit. Новый APK будет собран с этими параметрами.
+5. При локальной сборке передайте Gradle properties `SUPABASE_URL` и `SUPABASE_PUBLISHABLE_KEY`.
+
+**Никогда не добавляйте service_role key, пароль БД или JWT secret в Android, GitHub Actions artifacts или публичные файлы.** Publishable/anon key предназначен для клиентского приложения; безопасность данных обеспечивается RLS, а не сокрытием этого ключа.
 
 ## 4. RPC приглашений
 После входа пользователя:
