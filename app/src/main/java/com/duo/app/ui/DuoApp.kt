@@ -27,6 +27,7 @@ import com.duo.app.data.DuoMessage
 import com.duo.app.data.DuoMemory
 import com.duo.app.data.DuoTask
 import com.duo.app.data.DuoWish
+import com.duo.app.data.DuoMood
 import com.duo.app.data.SupabaseClient
 import kotlinx.coroutines.launch
 import androidx.security.crypto.EncryptedSharedPreferences
@@ -710,6 +711,7 @@ private fun CloserScreen(store: LocalStore) {
     var mood by remember { mutableStateOf(store.read("mood").lastOrNull() ?: "🙂 Хорошо") }
     var localWishes by remember { mutableStateOf(store.read("wishes")) }
     var remoteWishes by remember { mutableStateOf<List<DuoWish>>(emptyList()) }
+    var remoteMoods by remember { mutableStateOf<List<DuoMood>>(emptyList()) }
     var draft by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
@@ -732,13 +734,14 @@ private fun CloserScreen(store: LocalStore) {
         val token = activeToken()
         if (pairId.isBlank() || token.isBlank()) return
         remoteWishes = SupabaseClient.loadWishes(pairId, token)
-        status = "Обновлено · ${remoteWishes.size} желаний"
+        remoteMoods = SupabaseClient.loadMoods(pairId, token)
+        status = "Обновлено · ${remoteWishes.size} желаний · ${remoteMoods.size} отметок настроения"
     }
 
     LaunchedEffect(pairId) {
         if (pairId.isNotBlank()) {
             runCatching { refreshWishes() }
-                .onFailure { status = it.message ?: "Не удалось загрузить желания." }
+                .onFailure { status = it.message ?: "Не удалось загрузить общие данные." }
         }
     }
 
@@ -767,9 +770,44 @@ private fun CloserScreen(store: LocalStore) {
             listOf("😔 Тяжело", "😐 Обычно", "🙂 Хорошо", "😍 Отлично").forEach { option ->
                 FilterChip(
                     selected = mood == option,
-                    onClick = { mood = option; store.write("mood", listOf(option)) },
+                    onClick = {
+                        mood = option
+                        store.write("mood", listOf(option))
+                        if (pairId.isNotBlank() && userId.isNotBlank()) {
+                            scope.launch {
+                                loading = true
+                                try {
+                                    val token = activeToken()
+                                    val value = when (option) {
+                                        "😔 Тяжело" -> 1
+                                        "😐 Обычно" -> 2
+                                        "🙂 Хорошо" -> 3
+                                        else -> 4
+                                    }
+                                    SupabaseClient.recordMood(pairId, userId, value, token)
+                                    remoteMoods = SupabaseClient.loadMoods(pairId, token)
+                                    status = "Настроение сохранено для вашей пары."
+                                } catch (error: Exception) {
+                                    status = "Сохранено локально: ${error.message ?: "сервер недоступен"}"
+                                } finally { loading = false }
+                            }
+                        }
+                    },
                     label = { Text(option, fontSize = 10.sp) }
                 )
+            }
+        }
+        if (remoteMoods.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Text("Настроение в паре", fontWeight = FontWeight.SemiBold)
+            remoteMoods.take(2).forEach { entry ->
+                val label = when (entry.mood) {
+                    1 -> "😔 Тяжело"
+                    2 -> "😐 Обычно"
+                    3 -> "🙂 Хорошо"
+                    else -> "😍 Отлично"
+                }
+                Text("${if (entry.userId == userId) "Вы" else "Партнёр"}: $label", color = muted, fontSize = 12.sp)
             }
         }
         Spacer(Modifier.height(20.dp))
