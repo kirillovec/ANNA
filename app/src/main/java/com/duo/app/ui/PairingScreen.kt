@@ -147,6 +147,7 @@ internal fun PairingScreen(store: LocalStore, onBack: () -> Unit) {
                                 try {
                                     val invite = SupabaseClient.createInvite(currentToken())
                                     createdCode = invite.code
+                                    store.writeText("supabase_pair_id", invite.pairId)
                                     status = "Код действует до ${invite.expiresAt}."
                                 } catch (error: Exception) {
                                     status = error.message ?: "Не удалось создать приглашение."
@@ -180,6 +181,7 @@ internal fun PairingScreen(store: LocalStore, onBack: () -> Unit) {
                                 status = ""
                                 try {
                                     val pairId = SupabaseClient.acceptInvite(currentToken(), inviteCode)
+                                    store.writeText("supabase_pair_id", pairId)
                                     status = "Подключение пары подтверждено. ID пространства: $pairId"
                                     inviteCode = ""
                                 } catch (error: Exception) {
@@ -201,6 +203,7 @@ internal fun PairingScreen(store: LocalStore, onBack: () -> Unit) {
                                 store.writeText("supabase_access_token", "")
                                 store.writeText("supabase_refresh_token", "")
                                 store.writeText("supabase_user_id", "")
+                                store.writeText("supabase_pair_id", "")
                                 accessToken = ""
                                 refreshToken = ""
                                 createdCode = ""
