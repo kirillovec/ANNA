@@ -35,7 +35,7 @@ begin
   end if;
   return;
 end;
-$;
+$$;
 
 revoke all on function public.duo_set_task_done(uuid, boolean) from public;
 revoke all on function public.duo_set_wish_done(uuid, boolean) from public;
