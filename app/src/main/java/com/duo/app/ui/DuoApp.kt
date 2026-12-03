@@ -113,8 +113,8 @@ private class LocalStore(context: Context) {
         listOf("messages", "memories", "tasks", "mood", "wishes").forEach { key ->
             if (!prefs.contains(key)) legacy.getString(key, null)?.let { editor.putString(key, it) }
         }
-        editor.putBoolean("legacy_migrated", true).apply()
-        legacy.edit().clear().apply()
+        val migrationSaved = editor.putBoolean("legacy_migrated", true).commit()
+        if (migrationSaved) legacy.edit().clear().commit()
     }
 
     fun read(key: String): List<String> {
