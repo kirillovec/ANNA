@@ -299,7 +299,7 @@ object SupabaseClient {
 
     suspend fun createAnswer(pairId: String, userId: String, questionKey: String, answer: String, accessToken: String): DuoAnswer {
         val rows = JSONArray(request(
-            "/rest/v1/duo_answers?select=id,question_id,user_id,answer,created_at",
+            "/rest/v1/duo_answers?on_conflict=pair_id,user_id,question_key&select=id,question_key,user_id,answer,created_at",
             JSONObject().put("pair_id", pairId).put("user_id", userId)
                 .put("question_key", questionKey).put("answer", answer),
             accessToken,
