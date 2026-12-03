@@ -21,7 +21,7 @@ import com.duo.app.data.SupabaseClient
 import kotlinx.coroutines.launch
 
 @Composable
-fun PairingScreen(store: LocalStore, onBack: () -> Unit) {
+internal fun PairingScreen(store: LocalStore, onBack: () -> Unit) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var inviteCode by remember { mutableStateOf("") }
