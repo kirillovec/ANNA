@@ -144,11 +144,9 @@ object SupabaseClient {
 
     suspend fun setTaskDone(taskId: String, done: Boolean, accessToken: String) {
         request(
-            "/rest/v1/duo_tasks?id=eq.$taskId",
-            JSONObject().put("is_done", done),
-            accessToken,
-            "return=minimal",
-            "PATCH"
+            "/rest/v1/rpc/duo_set_task_done",
+            JSONObject().put("input_task_id", taskId).put("input_is_done", done),
+            accessToken
         )
     }
 
@@ -179,11 +177,9 @@ object SupabaseClient {
 
     suspend fun setWishDone(wishId: String, done: Boolean, accessToken: String) {
         request(
-            "/rest/v1/duo_wishes?id=eq.$wishId",
-            JSONObject().put("is_done", done),
-            accessToken,
-            "return=minimal",
-            "PATCH"
+            "/rest/v1/rpc/duo_set_wish_done",
+            JSONObject().put("input_wish_id", wishId).put("input_is_done", done),
+            accessToken
         )
     }
 
@@ -254,12 +250,12 @@ object SupabaseClient {
             }
         }
 
-    private suspend fun request(path: String, body: JSONObject, accessToken: String?, prefer: String? = null, method: String = "POST"): String =
+    private suspend fun request(path: String, body: JSONObject, accessToken: String?, prefer: String? = null): String =
         withContext(Dispatchers.IO) {
             if (!isConfigured) throw IOException("Supabase не настроен. Добавьте URL и publishable key в настройки сборки.")
             val endpoint = BuildConfig.SUPABASE_URL.trimEnd('/') + path
             val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                requestMethod = method
+                requestMethod = "POST"
                 connectTimeout = 15_000
                 readTimeout = 20_000
                 doOutput = true
