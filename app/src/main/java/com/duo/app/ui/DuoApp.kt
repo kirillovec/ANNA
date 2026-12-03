@@ -160,7 +160,7 @@ internal class LocalStore(context: Context) {
     }
 
     fun exportData(): String = JSONObject().apply {
-        listOf("messages", "memories", "tasks", "shopping", "events", "expenses", "mood", "wishes").forEach { key ->
+        listOf("messages", "memories", "tasks", "shopping", "events", "expenses", "mood", "wishes", "answers").forEach { key ->
             put(key, JSONArray(read(key)))
         }
         put("format", "duo-local-export-v1")
