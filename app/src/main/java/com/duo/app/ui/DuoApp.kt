@@ -84,7 +84,8 @@ fun DuoApp() {
                     pairConnected = store.readText("supabase_pair_id").isNotBlank(),
                     messages = store.read("messages").size,
                     memories = store.read("memories").size,
-                    tasks = store.read("tasks").size
+                    tasks = store.read("tasks").size,
+                    shopping = store.read("shopping").size
                 )
                 Tab.CHAT -> ChatScreen(store)
                 Tab.MEMORIES -> MemoriesScreen(store)
@@ -230,7 +231,7 @@ private fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
 }
 
 @Composable
-private fun HomeScreen(onPair: () -> Unit, onSettings: () -> Unit, pairConnected: Boolean, messages: Int, memories: Int, tasks: Int) {
+private fun HomeScreen(onPair: () -> Unit, onSettings: () -> Unit, pairConnected: Boolean, messages: Int, memories: Int, tasks: Int, shopping: Int) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(22.dp),
@@ -273,7 +274,7 @@ private fun HomeScreen(onPair: () -> Unit, onSettings: () -> Unit, pairConnected
                 }
             }
         }
-        item { SectionCard("Ваши данные на устройстве", "$messages сообщений · $memories воспоминаний · $tasks дел", Icons.Rounded.Storage) }
+        item { SectionCard("Ваши данные на устройстве", "$messages сообщений · $memories воспоминаний · $tasks дел · $shopping покупок", Icons.Rounded.Storage) }
         item { SectionCard("Приватность", "При настроенном Supabase чат, воспоминания, задачи и желания доступны обоим участникам. Фото, календарь, покупки и бюджет ещё не подключены.", Icons.Rounded.Lock) }
         item { Text("Вы можете пользоваться заметками, списком дел и личным черновиком чата уже сейчас.", color = muted, fontSize = 12.sp) }
     }
