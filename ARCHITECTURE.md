@@ -3,7 +3,8 @@
 ## Android
 - Kotlin + Jetpack Compose, minSdk 26.
 - UI разделён на Home, Chat, Memories, Shared Life, Closer.
-- Local-first direction: DataStore for preferences/session metadata; Room for durable offline entities; WorkManager for retryable sync; Android Keystore for local encryption keys.
+- Current 0.2 local MVP: encrypted SharedPreferences via AndroidX Security Crypto / Android Keystore for messages, memories, tasks, mood and wishes; legacy unencrypted v0.1 preferences are migrated and cleared after migration.
+- Next local-first layer: Room for durable offline entities; WorkManager for retryable sync; DataStore for preferences/session metadata.
 - Supabase Auth + Postgres + Realtime + private Storage for shared state and media.
 - Repository interfaces isolate UI from remote provider and allow a local demo mode.
 
@@ -29,4 +30,4 @@
 - Provide account deletion, data export, privacy policy, and backup/restore procedure before public release.
 
 ## Current implementation boundary
-The 0.1.0 APK is a UI/build scaffold. The SQL migration is a backend foundation, not a deployed service. Authentication, RPC wiring, realtime subscriptions, offline queue, media upload, and production QA remain implementation work.
+The current 0.1.x APK is a local-only MVP: chat drafts, memories, tasks, mood and wishes are stored on-device; local data export and erase controls are available. Local records are encrypted at rest. The SQL migrations are a backend foundation, not a deployed service. Authentication, RPC wiring, realtime subscriptions, offline queue, media upload, and production QA remain implementation work.
