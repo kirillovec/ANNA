@@ -14,7 +14,7 @@ A private, Android-first shared space for two people. Built with Kotlin and Jetp
 
 ## Current limitations
 
-Version 0.4.0 is a local-first MVP, not a finished production app. Local records and auth tokens are encrypted on-device. Supabase email registration/login, pair invitations with QR display, and basic send/load operations for chat, memories, tasks and wishes are wired in the Android client. They require a provisioned Supabase project, applied migrations, and the two public client settings as GitHub Actions secrets. Chat and list refresh is manual; realtime subscriptions and automatic offline retry are not implemented. Photo upload, calendar, budget, relationship games, and push notifications remain unimplemented.
+Version 0.4.0 is a local-first MVP, not a finished production app. Local records and auth tokens are encrypted on-device. Supabase email registration/login, pair invitations with QR display, and basic send/load operations for chat, memories, tasks, shopping, mood and wishes are wired in the Android client. They require a provisioned Supabase project, applied migrations, and the two public client settings as GitHub Actions secrets. Chat and list refresh is manual; realtime subscriptions and automatic offline retry are not implemented. Photo upload, calendar, budget, relationship games, and push notifications remain unimplemented.
 
 ## Build
 
