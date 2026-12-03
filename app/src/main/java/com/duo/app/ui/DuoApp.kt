@@ -39,6 +39,7 @@ import com.duo.app.data.DuoMemory
 import com.duo.app.data.DuoTask
 import com.duo.app.data.DuoWish
 import com.duo.app.data.DuoMood
+import com.duo.app.data.DuoAnswer
 import com.duo.app.data.DuoShoppingItem
 import com.duo.app.data.SupabaseClient
 import kotlinx.coroutines.launch
@@ -954,6 +955,7 @@ private fun CloserScreen(store: LocalStore) {
     var remoteWishes by remember { mutableStateOf<List<DuoWish>>(emptyList()) }
     var remoteMoods by remember { mutableStateOf<List<DuoMood>>(emptyList()) }
     var savedAnswers by remember { mutableStateOf(store.read("answers")) }
+    var remoteAnswers by remember { mutableStateOf<List<DuoAnswer>>(emptyList()) }
     var answer by remember { mutableStateOf("") }
     val questions = listOf(
         "Какой момент вместе ты хотел(а) бы повторить?",
@@ -989,7 +991,8 @@ private fun CloserScreen(store: LocalStore) {
         if (pairId.isBlank() || token.isBlank()) return
         remoteWishes = SupabaseClient.loadWishes(pairId, token)
         remoteMoods = SupabaseClient.loadMoods(pairId, token)
-        status = "Обновлено · ${remoteWishes.size} желаний · ${remoteMoods.size} отметок настроения"
+        remoteAnswers = SupabaseClient.loadAnswers(pairId, token)
+        status = "Обновлено · ${remoteWishes.size} желаний · ${remoteMoods.size} отметок · ${remoteAnswers.size} ответов"
     }
 
     LaunchedEffect(pairId) {
@@ -1033,17 +1036,43 @@ private fun CloserScreen(store: LocalStore) {
                     }
                     Button(
                         onClick = {
-                            if (answer.isNotBlank()) {
-                                savedAnswers = savedAnswers + "${questions[questionIndex]}\n$answer"
+                            val answerValue = answer.trim()
+                            if (answerValue.isNotBlank()) {
+                                val question = questions[questionIndex]
+                                savedAnswers = savedAnswers + "$question\n$answerValue"
                                 store.write("answers", savedAnswers)
-                                answer = ""
-                                status = "Ответ сохранён на этом устройстве."
+                                if (pairId.isNotBlank() && userId.isNotBlank()) {
+                                    scope.launch {
+                                        loading = true
+                                        try {
+                                            val questionId = UUID.nameUUIDFromBytes(question.toByteArray()).toString()
+                                            val saved = SupabaseClient.createAnswer(pairId, userId, questionId, answerValue, activeToken())
+                                            remoteAnswers = listOf(saved) + remoteAnswers
+                                            status = "Ответ сохранён и доступен участнику пары."
+                                        } catch (error: Exception) {
+                                            status = "Ответ сохранён локально: ${error.message ?: "сервер недоступен"}"
+                                        } finally {
+                                            answer = ""
+                                            loading = false
+                                        }
+                                    }
+                                } else {
+                                    answer = ""
+                                    status = "Ответ сохранён на этом устройстве."
+                                }
                             }
                         },
-                        enabled = answer.isNotBlank()
+                        enabled = answer.isNotBlank() && !loading
                     ) { Text("Сохранить ответ") }
                 }
             }
+        }
+        val currentQuestionId = UUID.nameUUIDFromBytes(questions[questionIndex].toByteArray()).toString()
+        remoteAnswers.filter { it.questionId == currentQuestionId }.forEach { entry ->
+            Text(
+                "${if (entry.userId == userId) "Вы" else "Партнёр"}: ${entry.answer}",
+                color = muted, fontSize = 12.sp
+            )
         }
         if (savedAnswers.isNotEmpty()) {
             Text("Ваши прошлые ответы: ${savedAnswers.size}", color = muted, fontSize = 11.sp)
