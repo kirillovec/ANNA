@@ -33,9 +33,9 @@ begin
   if not found then
     raise exception 'wish not found or not in your pair';
   end if;
-  return true;
+  return;
 end;
-$$;
+$;
 
 revoke all on function public.duo_set_task_done(uuid, boolean) from public;
 revoke all on function public.duo_set_wish_done(uuid, boolean) from public;
