@@ -25,6 +25,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import com.duo.app.data.DuoMessage
 import com.duo.app.data.DuoMemory
+import com.duo.app.data.DuoTask
 import com.duo.app.data.SupabaseClient
 import kotlinx.coroutines.launch
 import androidx.security.crypto.EncryptedSharedPreferences
@@ -561,34 +562,145 @@ private fun MemoriesScreen(store: LocalStore) {
 
 @Composable
 private fun PlansScreen(store: LocalStore) {
-    var tasks by remember { mutableStateOf(store.read("tasks")) }
+    var localTasks by remember { mutableStateOf(store.read("tasks")) }
+    var remoteTasks by remember { mutableStateOf<List<DuoTask>>(emptyList()) }
     var draft by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    val pairId = store.readText("supabase_pair_id")
+    val userId = store.readText("supabase_user_id")
+    val scope = rememberCoroutineScope()
+
+    suspend fun activeToken(): String {
+        val refresh = store.readText("supabase_refresh_token")
+        if (refresh.isNotBlank()) {
+            val session = SupabaseClient.refreshSession(refresh)
+            session.accessToken?.let { store.writeText("supabase_access_token", it) }
+            session.refreshToken?.let { store.writeText("supabase_refresh_token", it) }
+            return session.accessToken ?: store.readText("supabase_access_token")
+        }
+        return store.readText("supabase_access_token")
+    }
+
+    suspend fun refreshTasks() {
+        val token = activeToken()
+        if (pairId.isBlank() || token.isBlank()) return
+        remoteTasks = SupabaseClient.loadTasks(pairId, token)
+        status = "Обновлено · ${remoteTasks.size} дел"
+    }
+
+    LaunchedEffect(pairId) {
+        if (pairId.isNotBlank()) {
+            runCatching { refreshTasks() }
+                .onFailure { status = it.message ?: "Не удалось загрузить список дел." }
+        }
+    }
+
     Column(Modifier.fillMaxSize().padding(20.dp)) {
-        Text("Наша жизнь", fontSize=28.sp, fontWeight=FontWeight.Bold)
-        Text("Список дел хранится локально на этом телефоне.", color=muted, fontSize=12.sp)
-        Spacer(Modifier.height(16.dp))
-        Row(horizontalArrangement=Arrangement.spacedBy(8.dp), verticalAlignment=Alignment.CenterVertically) {
-            OutlinedTextField(draft,{draft=it.take(200)}, modifier=Modifier.weight(1f),
-                label={Text("Добавить дело")}, shape=RoundedCornerShape(16.dp))
-            IconButton(onClick={val v=draft.trim(); if(v.isNotEmpty()){tasks=tasks+v;store.write("tasks",tasks);draft=""}},
-                enabled=draft.isNotBlank()) { Icon(Icons.Rounded.AddCircle,contentDescription="Добавить") }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Наша жизнь", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (pairId.isBlank()) "Список дел на этом устройстве."
+                    else "Общие задачи вашей пары.",
+                    color = muted, fontSize = 12.sp
+                )
+            }
+            if (pairId.isNotBlank()) {
+                IconButton(onClick = {
+                    scope.launch {
+                        loading = true
+                        runCatching { refreshTasks() }
+                            .onFailure { status = it.message ?: "Ошибка синхронизации." }
+                        loading = false
+                    }
+                }, enabled = !loading) { Icon(Icons.Rounded.Refresh, contentDescription = "Обновить") }
+            }
+        }
+        if (status.isNotBlank()) Text(status, color = muted, fontSize = 11.sp)
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                draft, { draft = it.take(200) },
+                modifier = Modifier.weight(1f),
+                label = { Text("Добавить дело") },
+                shape = RoundedCornerShape(16.dp)
+            )
+            IconButton(
+                onClick = {
+                    val value = draft.trim()
+                    if (value.isNotEmpty()) {
+                        if (pairId.isNotBlank() && userId.isNotBlank() && store.readText("supabase_access_token").isNotBlank()) {
+                            scope.launch {
+                                loading = true
+                                try {
+                                    val task = SupabaseClient.createTask(pairId, userId, value, activeToken())
+                                    remoteTasks = remoteTasks + task
+                                    status = "Задача добавлена в общее пространство."
+                                } catch (error: Exception) {
+                                    localTasks = localTasks + value
+                                    store.write("tasks", localTasks)
+                                    status = "Нет связи. Дело сохранено локально."
+                                } finally {
+                                    draft = ""
+                                    loading = false
+                                }
+                            }
+                        } else {
+                            localTasks = localTasks + value
+                            store.write("tasks", localTasks)
+                            draft = ""
+                        }
+                    }
+                },
+                enabled = draft.isNotBlank() && !loading
+            ) { Icon(Icons.Rounded.AddCircle, contentDescription = "Добавить") }
         }
         Spacer(Modifier.height(12.dp))
-        if(tasks.isEmpty()) Text("Добавьте первое совместное дело.",color=muted)
-        LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            itemsIndexed(tasks) { index, task ->
-                Card(colors=CardDefaults.cardColors(containerColor=panel),shape=RoundedCornerShape(16.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(start=14.dp),verticalAlignment=Alignment.CenterVertically) {
-                        Text(task,Modifier.weight(1f))
-                        IconButton(onClick={tasks=tasks.filterIndexed{i,_->i!=index};store.write("tasks",tasks)}) {
-                            Icon(Icons.Rounded.CheckCircle,contentDescription="Отметить выполненным и убрать")
+        if (remoteTasks.isEmpty() && localTasks.isEmpty()) Text("Добавьте первое совместное дело.", color = muted)
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            itemsIndexed(remoteTasks) { index, task ->
+                Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(16.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(task.title)
+                            Text(if (task.done) "Выполнено" else "Общая задача", color = muted, fontSize = 10.sp)
+                        }
+                        if (!task.done) {
+                            IconButton(onClick = {
+                                scope.launch {
+                                    loading = true
+                                    try {
+                                        SupabaseClient.setTaskDone(task.id, true, activeToken())
+                                        remoteTasks = remoteTasks.toMutableList().also { it[index] = task.copy(done = true) }
+                                        status = "Задача отмечена выполненной."
+                                    } catch (error: Exception) {
+                                        status = error.message ?: "Не удалось обновить задачу."
+                                    } finally { loading = false }
+                                }
+                            }, enabled = !loading) {
+                                Icon(Icons.Rounded.CheckCircle, contentDescription = "Отметить выполненным")
+                            }
                         }
                     }
                 }
             }
+            itemsIndexed(localTasks) { index, task ->
+                Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(16.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(task)
+                            Text("Только на этом устройстве", color = muted, fontSize = 10.sp)
+                        }
+                        IconButton(onClick = {
+                            localTasks = localTasks.filterIndexed { i, _ -> i != index }
+                            store.write("tasks", localTasks)
+                        }) { Icon(Icons.Rounded.CheckCircle, contentDescription = "Убрать выполненное дело") }
+                    }
+                }
+            }
         }
-        Spacer(Modifier.height(8.dp))
-        Text("Календарь, покупки и общий бюджет подключим вместе с серверной синхронизацией.",color=muted,fontSize=12.sp)
+        Text("Календарь, покупки и бюджет — следующие разделы для синхронизации.", color = muted, fontSize = 12.sp)
     }
 }
 
