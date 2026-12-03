@@ -149,7 +149,7 @@ object SupabaseClient {
         return buildList {
             for (i in 0 until rows.length()) {
                 val row = rows.getJSONObject(i)
-                add(DuoMemory(row.getString("id"), row.optString("title"), row.optString("note"), row.optString("media_path").takeIf { it.isNotBlank() }, row.getString("created_at")))
+                add(DuoMemory(row.getString("id"), row.optString("title"), row.optString("note"), row.optString("media_path").takeIf { it.isNotBlank() && it != "null" }, row.getString("created_at")))
             }
         }
     }
