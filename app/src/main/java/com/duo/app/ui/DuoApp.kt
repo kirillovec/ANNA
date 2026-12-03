@@ -1,8 +1,12 @@
 package com.duo.app.ui
 
+import android.content.Context
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -10,19 +14,27 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.json.JSONArray
 
 private enum class Tab(val title: String) {
     HOME("Главная"), CHAT("Чат"), MEMORIES("Наш мир"),
     PLANS("Наша жизнь"), CLOSER("Ближе")
 }
 
+private val panel = Color(0xFF211C2B)
+private val muted = Color(0xFFAAA3B7)
+
 @Composable
 fun DuoApp() {
     var selected by remember { mutableStateOf(Tab.HOME) }
     var showPairing by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val store = remember { LocalStore(context) }
 
     if (showPairing) {
         PairingScreen(onBack = { showPairing = false })
@@ -48,53 +60,70 @@ fun DuoApp() {
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             when (selected) {
-                Tab.HOME -> HomeScreen(onPair = { showPairing = true })
-                Tab.CHAT -> PlaceholderScreen("Ваш личный чат", "Сообщения, голосовые и файлы")
-                Tab.MEMORIES -> PlaceholderScreen("Наш мир", "Фотографии, воспоминания и важные даты")
-                Tab.PLANS -> PlaceholderScreen("Наша жизнь", "Календарь, задачи, покупки и бюджет")
-                Tab.CLOSER -> PlaceholderScreen("Ближе", "Игры, желания, вопросы и настроение")
+                Tab.HOME -> HomeScreen(
+                    onPair = { showPairing = true },
+                    messages = store.read("messages").size,
+                    memories = store.read("memories").size,
+                    tasks = store.read("tasks").size
+                )
+                Tab.CHAT -> ChatScreen(store)
+                Tab.MEMORIES -> MemoriesScreen(store)
+                Tab.PLANS -> PlansScreen(store)
+                Tab.CLOSER -> CloserScreen(store)
             }
         }
     }
 }
 
+private class LocalStore(context: Context) {
+    private val prefs = context.getSharedPreferences("duo_local_v1", Context.MODE_PRIVATE)
+    fun read(key: String): List<String> {
+        val array = runCatching { JSONArray(prefs.getString(key, "[]")) }.getOrElse { JSONArray() }
+        return buildList { for (i in 0 until array.length()) add(array.optString(i)) }
+    }
+    fun write(key: String, values: List<String>) {
+        val array = JSONArray()
+        values.forEach { array.put(it) }
+        prefs.edit().putString(key, array.toString()).apply()
+    }
+    fun add(key: String, value: String) = write(key, read(key) + value)
+}
+
 @Composable
-private fun HomeScreen(onPair: () -> Unit) {
+private fun HomeScreen(onPair: () -> Unit, messages: Int, memories: Int, tasks: Int) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(22.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
             Text("DUO", color = MaterialTheme.colorScheme.primary,
                 fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
             Spacer(Modifier.height(18.dp))
             Text("Ваш общий мир.", fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            Text("Место, которое принадлежит только вам двоим.",
-                color = Color(0xFFAAA3B7), fontSize = 14.sp)
+            Text("Место, которое принадлежит только вам двоим.", color = muted, fontSize = 14.sp)
         }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF282139)),
                 shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(20.dp)) {
-                    Text("ВАШЕ ПРОСТРАНСТВО", color = Color(0xFFC9B7FF),
-                        fontSize = 11.sp, letterSpacing = 2.sp)
+                    Text("ВАШЕ ПРОСТРАНСТВО", color = Color(0xFFC9B7FF), fontSize = 11.sp, letterSpacing = 2.sp)
                     Spacer(Modifier.height(12.dp))
-                    Text("Пока только вы", fontSize = 23.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Пригласите второго человека по коду или QR-коду.",
-                        color = Color(0xFFD0C9DC))
-                    Spacer(Modifier.height(16.dp))
-                    Button(onClick = onPair, modifier = Modifier.fillMaxWidth()) {
+                    Text("Начните создавать вашу историю", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Приглашение второго участника появится после подключения сервера.",
+                        color = Color(0xFFD0C9DC), fontSize = 13.sp)
+                    Spacer(Modifier.height(14.dp))
+                    OutlinedButton(onClick = onPair, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Rounded.QrCode2, null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Подключить второго")
+                        Text("Открыть подключение")
                     }
                 }
             }
         }
-        item { SectionCard("Сегодня", "Добавьте настроение и короткую заметку дня", Icons.Rounded.WbSunny) }
-        item { SectionCard("Ближайшие события", "Здесь появятся ваши даты и совместные планы", Icons.Rounded.Event) }
-        item { SectionCard("Вопрос дня", "Что сегодня сделало тебя счастливее?", Icons.Rounded.Favorite) }
+        item { SectionCard("Ваши данные на устройстве", "$messages сообщений · $memories воспоминаний · $tasks дел", Icons.Rounded.Storage) }
+        item { SectionCard("Приватность", "Пока данные хранятся только на этом телефоне. Серверная синхронизация ещё не подключена.", Icons.Rounded.Lock) }
+        item { Text("Вы можете пользоваться заметками, списком дел и личным черновиком чата уже сейчас.", color = muted, fontSize = 12.sp) }
     }
 }
 
@@ -105,22 +134,145 @@ private fun SectionCard(title: String, subtitle: String, icon: androidx.compose.
         Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
             Spacer(Modifier.width(14.dp))
-            Column {
-                Text(title, fontWeight = FontWeight.SemiBold)
-                Text(subtitle, color = Color(0xFFAAA3B7), fontSize = 12.sp)
+            Column { Text(title, fontWeight = FontWeight.SemiBold); Text(subtitle, color = muted, fontSize = 12.sp) }
+        }
+    }
+}
+
+@Composable
+private fun ChatScreen(store: LocalStore) {
+    var messages by remember { mutableStateOf(store.read("messages")) }
+    var draft by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Text("Ваш личный чат", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text("Локальный черновик — сообщения пока не отправляются второму человеку.", color = muted, fontSize = 12.sp)
+        Spacer(Modifier.height(12.dp))
+        if (messages.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text("Здесь начнётся ваша переписка.", color = muted)
+            }
+        } else {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                itemsIndexed(messages) { _, message ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        Surface(color = panel, shape = RoundedCornerShape(18.dp)) {
+                            Text(message, Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+                        }
+                    }
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = draft, onValueChange = { draft = it.take(1000) },
+                modifier = Modifier.weight(1f), placeholder = { Text("Сообщение…") },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                shape = RoundedCornerShape(18.dp)
+            )
+            IconButton(onClick = {
+                val value = draft.trim()
+                if (value.isNotEmpty()) { messages = messages + value; store.write("messages", messages); draft = "" }
+            }, enabled = draft.isNotBlank()) { Icon(Icons.Rounded.Send, contentDescription = "Сохранить сообщение") }
+        }
+    }
+}
+
+@Composable
+private fun MemoriesScreen(store: LocalStore) {
+    var items by remember { mutableStateOf(store.read("memories")) }
+    var title by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().padding(20.dp)) {
+        Text("Наш мир", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("Личные заметки и воспоминания на этом устройстве.", color = muted, fontSize = 12.sp)
+        Spacer(Modifier.height(16.dp))
+        OutlinedTextField(title, { title = it.take(300) }, modifier = Modifier.fillMaxWidth(),
+            label = { Text("Новое воспоминание") }, shape = RoundedCornerShape(16.dp))
+        Button(onClick = { val v=title.trim(); if(v.isNotEmpty()){ items=items+v; store.write("memories",items); title="" } },
+            enabled = title.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Сохранить") }
+        Spacer(Modifier.height(12.dp))
+        if(items.isEmpty()) Text("Пока нет записей. Сохраните первый важный момент.", color = muted)
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            itemsIndexed(items) { index, item ->
+                Card(colors=CardDefaults.cardColors(containerColor=panel), shape=RoundedCornerShape(16.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment=Alignment.CenterVertically) {
+                        Text(item, Modifier.weight(1f))
+                        IconButton(onClick={ items=items.filterIndexed { i, _ -> i!=index }; store.write("memories",items) }) {
+                            Icon(Icons.Rounded.Delete, contentDescription="Удалить")
+                        }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun PlaceholderScreen(title: String, subtitle: String) {
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
-        Text(title, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+private fun PlansScreen(store: LocalStore) {
+    var tasks by remember { mutableStateOf(store.read("tasks")) }
+    var draft by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().padding(20.dp)) {
+        Text("Наша жизнь", fontSize=28.sp, fontWeight=FontWeight.Bold)
+        Text("Список дел хранится локально на этом телефоне.", color=muted, fontSize=12.sp)
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp), verticalAlignment=Alignment.CenterVertically) {
+            OutlinedTextField(draft,{draft=it.take(200)}, modifier=Modifier.weight(1f),
+                label={Text("Добавить дело")}, shape=RoundedCornerShape(16.dp))
+            IconButton(onClick={val v=draft.trim(); if(v.isNotEmpty()){tasks=tasks+v;store.write("tasks",tasks);draft=""}},
+                enabled=draft.isNotBlank()) { Icon(Icons.Rounded.AddCircle,contentDescription="Добавить") }
+        }
+        Spacer(Modifier.height(12.dp))
+        if(tasks.isEmpty()) Text("Добавьте первое совместное дело.",color=muted)
+        LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            itemsIndexed(tasks) { index, task ->
+                Card(colors=CardDefaults.cardColors(containerColor=panel),shape=RoundedCornerShape(16.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(start=14.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Text(task,Modifier.weight(1f))
+                        IconButton(onClick={tasks=tasks.filterIndexed{i,_->i!=index};store.write("tasks",tasks)}) {
+                            Icon(Icons.Rounded.CheckCircle,contentDescription="Отметить выполненным и убрать")
+                        }
+                    }
+                }
+            }
+        }
         Spacer(Modifier.height(8.dp))
-        Text(subtitle, color = Color(0xFFAAA3B7))
-        Spacer(Modifier.height(22.dp))
-        Text("Раздел включён в структуру DUO. Подключение функций будет происходить после настройки серверной части.",
-            color = Color(0xFFCEC7D8))
+        Text("Календарь, покупки и общий бюджет подключим вместе с серверной синхронизацией.",color=muted,fontSize=12.sp)
+    }
+}
+
+@Composable
+private fun CloserScreen(store: LocalStore) {
+    var mood by remember { mutableStateOf(store.read("mood").lastOrNull() ?: "🙂 Хорошо") }
+    var wishes by remember { mutableStateOf(store.read("wishes")) }
+    var draft by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().padding(20.dp)) {
+        Text("Ближе",fontSize=28.sp,fontWeight=FontWeight.Bold)
+        Text("Небольшие вещи, которые помогают быть ближе.",color=muted,fontSize=12.sp)
+        Spacer(Modifier.height(18.dp))
+        Text("Как вы себя чувствуете сегодня?",fontWeight=FontWeight.SemiBold)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            listOf("😔 Тяжело","😐 Обычно","🙂 Хорошо","😍 Отлично").forEach { option ->
+                FilterChip(selected=mood==option,onClick={mood=option;store.write("mood",listOf(option))},label={Text(option,fontSize=10.sp)})
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+        Text("Список желаний",fontWeight=FontWeight.SemiBold)
+        OutlinedTextField(draft,{draft=it.take(200)},modifier=Modifier.fillMaxWidth(),
+            label={Text("Что хотите сделать вместе?")},shape=RoundedCornerShape(16.dp))
+        Button(onClick={val v=draft.trim();if(v.isNotEmpty()){wishes=wishes+v;store.write("wishes",wishes);draft=""}},
+            enabled=draft.isNotBlank(),modifier=Modifier.fillMaxWidth()) { Text("Добавить желание") }
+        Spacer(Modifier.height(8.dp))
+        LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            itemsIndexed(wishes) { index,wish ->
+                Card(colors=CardDefaults.cardColors(containerColor=panel),shape=RoundedCornerShape(14.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(start=14.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Text(wish,Modifier.weight(1f))
+                        IconButton(onClick={wishes=wishes.filterIndexed{i,_->i!=index};store.write("wishes",wishes)}) {
+                            Icon(Icons.Rounded.Delete,contentDescription="Удалить желание")
+                        }
+                    }
+                }
+            }
+        }
     }
 }
