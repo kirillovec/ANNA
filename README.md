@@ -5,7 +5,7 @@ A private, Android-first shared space for two people. Built with Kotlin and Jetp
 ## Included in this repository
 
 - Five-section app shell: Home, Chat, Memories, Shared Life, and Closer.
-- Encrypted local-first storage for chat fallback, memories, tasks, mood and wishes.
+- Encrypted local-first storage for chat fallback, memories, tasks, shopping, mood and wishes.
 - Supabase email registration/login, one-time pair invitations with a QR code, and initial REST sync for chat, memories, tasks, shopping, mood and wishes when the backend is configured.
 - Encrypted local storage using AndroidX Security Crypto / Android Keystore, including migration from the earlier plaintext local store.
 - Settings screen with text export and confirmed local-data deletion.
@@ -14,7 +14,7 @@ A private, Android-first shared space for two people. Built with Kotlin and Jetp
 
 ## Current limitations
 
-Version 0.3.0 is a local-first MVP, not a finished production app. Local records and auth tokens are encrypted on-device. Supabase email registration/login, pair invitations with QR display, and basic send/load operations for chat, memories, tasks and wishes are wired in the Android client. They require a provisioned Supabase project, applied migrations, and the two public client settings as GitHub Actions secrets. Chat and list refresh is manual; realtime subscriptions and automatic offline retry are not implemented. Photo upload, calendar, budget, relationship games, and push notifications remain unimplemented.
+Version 0.4.0 is a local-first MVP, not a finished production app. Local records and auth tokens are encrypted on-device. Supabase email registration/login, pair invitations with QR display, and basic send/load operations for chat, memories, tasks and wishes are wired in the Android client. They require a provisioned Supabase project, applied migrations, and the two public client settings as GitHub Actions secrets. Chat and list refresh is manual; realtime subscriptions and automatic offline retry are not implemented. Photo upload, calendar, budget, relationship games, and push notifications remain unimplemented.
 
 ## Build
 
@@ -42,4 +42,4 @@ The migration is committed but **has not been applied to a live Supabase project
 
 ## Build status
 
-The debug APK build has passed in GitHub Actions. The APK is a development build and is not release-signed. Local export and deletion are implemented; production account deletion and backend data-retention policies still need implementation. A production release still requires backend integration, database/RLS tests, functional tests, a release signing key stored outside source control, privacy policy, and release QA.
+The debug APK build has passed in GitHub Actions through the 0.3.0 chat milestone; the 0.4.0 build is running after shared shopping and mood updates. The APK is a development build and is not release-signed. Local export and deletion are implemented; production account deletion and backend data-retention policies still need implementation. A production release still requires backend integration, database/RLS tests, functional tests, a release signing key stored outside source control, privacy policy, and release QA.
