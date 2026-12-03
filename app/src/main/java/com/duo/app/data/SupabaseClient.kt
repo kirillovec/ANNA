@@ -32,6 +32,7 @@ data class DuoMemory(val id: String, val title: String, val note: String, val cr
 data class DuoTask(val id: String, val title: String, val details: String, val done: Boolean, val createdAt: String)
 data class DuoWish(val id: String, val title: String, val done: Boolean, val createdAt: String)
 data class DuoMood(val id: String, val userId: String, val mood: Int, val note: String, val createdAt: String)
+data class DuoShoppingItem(val id: String, val title: String, val quantity: String, val bought: Boolean, val createdAt: String)
 
 object SupabaseClient {
     val isConfigured: Boolean
@@ -147,6 +148,39 @@ object SupabaseClient {
         request(
             "/rest/v1/rpc/duo_set_task_done",
             JSONObject().put("input_task_id", taskId).put("input_is_done", done),
+            accessToken
+        )
+    }
+
+    suspend fun loadShoppingItems(pairId: String, accessToken: String): List<DuoShoppingItem> {
+        val rows = JSONArray(getRequest(
+            "/rest/v1/duo_shopping_items?select=id,title,quantity,is_bought,created_at&pair_id=eq.$pairId&order=created_at.asc",
+            accessToken
+        ))
+        return buildList {
+            for (i in 0 until rows.length()) {
+                val row = rows.getJSONObject(i)
+                add(DuoShoppingItem(row.getString("id"), row.getString("title"), row.optString("quantity"), row.optBoolean("is_bought"), row.getString("created_at")))
+            }
+        }
+    }
+
+    suspend fun createShoppingItem(pairId: String, userId: String, title: String, accessToken: String): DuoShoppingItem {
+        val rows = JSONArray(request(
+            "/rest/v1/duo_shopping_items?select=id,title,quantity,is_bought,created_at",
+            JSONObject().put("pair_id", pairId).put("created_by", userId).put("title", title),
+            accessToken,
+            "return=representation"
+        ))
+        if (rows.length() == 0) throw IOException("Сервер не подтвердил добавление покупки")
+        val row = rows.getJSONObject(0)
+        return DuoShoppingItem(row.getString("id"), row.getString("title"), row.optString("quantity"), row.optBoolean("is_bought"), row.getString("created_at"))
+    }
+
+    suspend fun setShoppingBought(itemId: String, bought: Boolean, accessToken: String) {
+        request(
+            "/rest/v1/rpc/duo_set_shopping_bought",
+            JSONObject().put("input_item_id", itemId).put("input_is_bought", bought),
             accessToken
         )
     }
