@@ -568,14 +568,18 @@ private fun MemoriesScreen(store: LocalStore) {
 private fun PlansScreen(store: LocalStore) {
     var section by remember { mutableStateOf("tasks") }
     Column(Modifier.fillMaxSize()) {
-        Row(
+        Column(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            FilterChip(selected = section == "tasks", onClick = { section = "tasks" }, label = { Text("Задачи") })
-            FilterChip(selected = section == "shopping", onClick = { section = "shopping" }, label = { Text("Покупки") })
-            FilterChip(selected = section == "calendar", onClick = { section = "calendar" }, label = { Text("Календарь") })
-            FilterChip(selected = section == "budget", onClick = { section = "budget" }, label = { Text("Бюджет") })
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = section == "tasks", onClick = { section = "tasks" }, label = { Text("Задачи") })
+                FilterChip(selected = section == "shopping", onClick = { section = "shopping" }, label = { Text("Покупки") })
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = section == "calendar", onClick = { section = "calendar" }, label = { Text("Календарь") })
+                FilterChip(selected = section == "budget", onClick = { section = "budget" }, label = { Text("Бюджет") })
+            }
         }
         when (section) {
             "tasks" -> TasksScreen(store, Modifier.weight(1f))
