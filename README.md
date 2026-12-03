@@ -14,7 +14,7 @@ A private, Android-first shared space for two people. Built with Kotlin and Jetp
 
 ## Current limitations
 
-Version 0.5.0 is a local-first MVP, not a finished production app. Local records and auth tokens are encrypted on-device. Supabase email registration/login, pair invitations with QR display, and basic shared operations for chat, memories, tasks, shopping, mood, wishes, calendar events and expenses are wired in the Android client. They require a provisioned Supabase project, applied migrations, and the two public client settings as GitHub Actions secrets. Chat and list refresh is manual; realtime subscriptions and automatic offline retry are not implemented. Photo upload, relationship games, realtime subscriptions, automatic offline retry, and push notifications remain unimplemented.
+Version 0.6.0 is a local-first MVP, not a finished production app. Local records and auth tokens are encrypted on-device. Supabase email registration/login, pair invitations with QR display, and basic shared operations for chat, memories, tasks, shopping, mood, wishes, calendar events and expenses are wired in the Android client. They require a provisioned Supabase project, applied migrations, and the two public client settings as GitHub Actions secrets. Chat and list refresh is manual; realtime subscriptions and automatic offline retry are not implemented. Photo selection and private Supabase Storage upload/download are implemented in the client but require a configured backend. Relationship games, realtime subscriptions, automatic offline retry, and push notifications remain unimplemented.
 
 ## Build
 
@@ -38,8 +38,20 @@ The repository now includes:
 - `SUPABASE_SETUP.md`: project setup and client-key safety instructions.
 - `ARCHITECTURE.md`: target architecture and offline-sync/security boundaries.
 
-The migration is committed but **has not been applied to a live Supabase project or tested against a provisioned database**. The Android client calls Supabase Auth, invite RPCs, and REST endpoints for chat, memories, tasks, shopping, mood, wishes, calendar events and expenses when configured. The SQL migrations have not been applied to a live project and no end-to-end server test has been performed. Follow the setup guide to activate account, pairing, and shared-data flows.
+The migrations are committed but **have not been applied to a live Supabase project or tested against a provisioned database**. The Android client calls Supabase Auth, invite RPCs, and REST endpoints for chat, memories, tasks, shopping, mood, wishes, calendar events and expenses when configured. The SQL migrations have not been applied to a live project and no end-to-end server test has been performed. Follow the setup guide to activate account, pairing, and shared-data flows.
 
 ## Build status
 
-The 0.4.0 build passed in GitHub Actions. The 0.5.0 build is running after calendar and budget screens were added. The APK is a development build and is not release-signed. Local export and deletion are implemented; production account deletion and backend data-retention policies still need implementation. A production release still requires backend integration, database/RLS tests, functional tests, a release signing key stored outside source control, privacy policy, and release QA.
+The 0.5.0 and 0.6.0 development builds are tracked through GitHub Actions. Calendar and budget screens are present; cloud behavior remains dependent on a live Supabase project. The APK is a development build and is not release-signed. Local export and deletion are implemented; production account deletion and backend data-retention policies still need implementation. A production release still requires backend integration, database/RLS tests, functional tests, a release signing key stored outside source control, privacy policy, and release QA.
+
+
+## Release signing
+
+A separate `Android Release` workflow builds a signed APK and AAB when manually dispatched or when a `v*` tag is pushed. Configure these repository Actions secrets first:
+
+- `ANDROID_KEYSTORE_BASE64` — base64-encoded JKS/PKCS12 signing keystore.
+- `ANDROID_KEY_ALIAS` — key alias.
+- `ANDROID_KEYSTORE_PASSWORD` — keystore password.
+- `ANDROID_KEY_PASSWORD` — key password.
+
+Keep the keystore and passwords in a secure password manager and a protected backup. Do not commit the keystore or place it in a public artifact. The release workflow fails early with a clear missing-secret message if signing configuration is incomplete. The app can still be built and tested as a debug APK without release-signing secrets.
