@@ -28,6 +28,7 @@ import com.duo.app.data.DuoMemory
 import com.duo.app.data.DuoTask
 import com.duo.app.data.DuoWish
 import com.duo.app.data.DuoMood
+import com.duo.app.data.DuoShoppingItem
 import com.duo.app.data.SupabaseClient
 import kotlinx.coroutines.launch
 import androidx.security.crypto.EncryptedSharedPreferences
@@ -118,7 +119,7 @@ internal class LocalStore(context: Context) {
         val legacy = appContext.getSharedPreferences("duo_local_v1", Context.MODE_PRIVATE)
         if (prefs.getBoolean("legacy_migrated", false)) return
         val editor = prefs.edit()
-        listOf("messages", "memories", "tasks", "mood", "wishes").forEach { key ->
+        listOf("messages", "memories", "tasks", "shopping", "mood", "wishes").forEach { key ->
             if (!prefs.contains(key)) legacy.getString(key, null)?.let { editor.putString(key, it) }
         }
         val migrationSaved = editor.putBoolean("legacy_migrated", true).commit()
@@ -146,7 +147,7 @@ internal class LocalStore(context: Context) {
     }
 
     fun exportData(): String = JSONObject().apply {
-        listOf("messages", "memories", "tasks", "mood", "wishes").forEach { key ->
+        listOf("messages", "memories", "tasks", "shopping", "mood", "wishes").forEach { key ->
             put(key, JSONArray(read(key)))
         }
         put("format", "duo-local-export-v1")
@@ -564,6 +565,160 @@ private fun MemoriesScreen(store: LocalStore) {
 
 @Composable
 private fun PlansScreen(store: LocalStore) {
+    var section by remember { mutableStateOf("tasks") }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(selected = section == "tasks", onClick = { section = "tasks" }, label = { Text("Задачи") })
+            FilterChip(selected = section == "shopping", onClick = { section = "shopping" }, label = { Text("Покупки") })
+        }
+        if (section == "tasks") TasksScreen(store, Modifier.weight(1f))
+        else ShoppingScreen(store, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun ShoppingScreen(store: LocalStore, modifier: Modifier = Modifier) {
+    var localItems by remember { mutableStateOf(store.read("shopping")) }
+    var remoteItems by remember { mutableStateOf<List<DuoShoppingItem>>(emptyList()) }
+    var draft by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    val pairId = store.readText("supabase_pair_id")
+    val userId = store.readText("supabase_user_id")
+    val scope = rememberCoroutineScope()
+
+    suspend fun activeToken(): String {
+        val refresh = store.readText("supabase_refresh_token")
+        if (refresh.isNotBlank()) {
+            val session = SupabaseClient.refreshSession(refresh)
+            session.accessToken?.let { store.writeText("supabase_access_token", it) }
+            session.refreshToken?.let { store.writeText("supabase_refresh_token", it) }
+            return session.accessToken ?: store.readText("supabase_access_token")
+        }
+        return store.readText("supabase_access_token")
+    }
+
+    suspend fun refreshItems() {
+        val token = activeToken()
+        if (pairId.isBlank() || token.isBlank()) return
+        remoteItems = SupabaseClient.loadShoppingItems(pairId, token)
+        status = "Обновлено · ${remoteItems.size} покупок"
+    }
+
+    LaunchedEffect(pairId) {
+        if (pairId.isNotBlank()) {
+            runCatching { refreshItems() }
+                .onFailure { status = it.message ?: "Не удалось загрузить покупки." }
+        }
+    }
+
+    Column(modifier.fillMaxSize().padding(20.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Список покупок", fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text(if (pairId.isBlank()) "Локальный список." else "Общий список вашей пары.", color = muted, fontSize = 12.sp)
+            }
+            if (pairId.isNotBlank()) {
+                IconButton(onClick = {
+                    scope.launch {
+                        loading = true
+                        runCatching { refreshItems() }
+                            .onFailure { status = it.message ?: "Ошибка синхронизации." }
+                        loading = false
+                    }
+                }, enabled = !loading) { Icon(Icons.Rounded.Refresh, contentDescription = "Обновить") }
+            }
+        }
+        if (status.isNotBlank()) Text(status, color = muted, fontSize = 11.sp)
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                draft, { draft = it.take(160) },
+                modifier = Modifier.weight(1f),
+                label = { Text("Что купить?") },
+                shape = RoundedCornerShape(16.dp)
+            )
+            IconButton(
+                onClick = {
+                    val value = draft.trim()
+                    if (value.isNotEmpty()) {
+                        if (pairId.isNotBlank() && userId.isNotBlank() && store.readText("supabase_access_token").isNotBlank()) {
+                            scope.launch {
+                                loading = true
+                                try {
+                                    val item = SupabaseClient.createShoppingItem(pairId, userId, value, activeToken())
+                                    remoteItems = remoteItems + item
+                                    status = "Добавлено в общий список."
+                                } catch (error: Exception) {
+                                    localItems = localItems + value
+                                    store.write("shopping", localItems)
+                                    status = "Нет связи. Покупка сохранена локально."
+                                } finally {
+                                    draft = ""
+                                    loading = false
+                                }
+                            }
+                        } else {
+                            localItems = localItems + value
+                            store.write("shopping", localItems)
+                            draft = ""
+                        }
+                    }
+                },
+                enabled = draft.isNotBlank() && !loading
+            ) { Icon(Icons.Rounded.AddCircle, contentDescription = "Добавить покупку") }
+        }
+        Spacer(Modifier.height(12.dp))
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            itemsIndexed(remoteItems) { index, item ->
+                Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(16.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(item.title)
+                            Text(if (item.bought) "Куплено" else "Общая покупка", color = muted, fontSize = 10.sp)
+                        }
+                        if (!item.bought) {
+                            IconButton(onClick = {
+                                scope.launch {
+                                    loading = true
+                                    try {
+                                        SupabaseClient.setShoppingBought(item.id, true, activeToken())
+                                        remoteItems = remoteItems.toMutableList().also { it[index] = item.copy(bought = true) }
+                                        status = "Отмечено как купленное."
+                                    } catch (error: Exception) {
+                                        status = error.message ?: "Не удалось обновить покупку."
+                                    } finally { loading = false }
+                                }
+                            }, enabled = !loading) {
+                                Icon(Icons.Rounded.CheckCircle, contentDescription = "Отметить купленным")
+                            }
+                        }
+                    }
+                }
+            }
+            itemsIndexed(localItems) { index, item ->
+                Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(16.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(item)
+                            Text("Только на этом устройстве", color = muted, fontSize = 10.sp)
+                        }
+                        IconButton(onClick = {
+                            localItems = localItems.filterIndexed { i, _ -> i != index }
+                            store.write("shopping", localItems)
+                        }) { Icon(Icons.Rounded.CheckCircle, contentDescription = "Убрать покупку") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TasksScreen(store: LocalStore, modifier: Modifier = Modifier) {
     var localTasks by remember { mutableStateOf(store.read("tasks")) }
     var remoteTasks by remember { mutableStateOf<List<DuoTask>>(emptyList()) }
     var draft by remember { mutableStateOf("") }
@@ -598,7 +753,7 @@ private fun PlansScreen(store: LocalStore) {
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(20.dp)) {
+    Column(modifier.fillMaxSize().padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Наша жизнь", fontSize = 28.sp, fontWeight = FontWeight.Bold)
