@@ -3,8 +3,13 @@ name: Android Release
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     tags:
       - "v*"
+    paths:
+      - "app/build.gradle.kts"
+      - ".github/workflows/release.yml"
 
 permissions:
   contents: read
