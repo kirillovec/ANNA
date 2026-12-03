@@ -33,6 +33,7 @@ data class DuoTask(val id: String, val title: String, val details: String, val d
 data class DuoWish(val id: String, val title: String, val done: Boolean, val createdAt: String)
 data class DuoMood(val id: String, val userId: String, val mood: Int, val note: String, val createdAt: String)
 data class DuoShoppingItem(val id: String, val title: String, val quantity: String, val bought: Boolean, val createdAt: String)
+data class DuoAnswer(val id: String, val questionId: String, val userId: String, val answer: String, val createdAt: String)
 data class DuoEvent(val id: String, val title: String, val details: String, val startsAt: String, val createdAt: String)
 data class DuoExpense(val id: String, val title: String, val amountMinor: Long, val currency: String, val spentAt: String)
 
@@ -281,6 +282,32 @@ object SupabaseClient {
             JSONObject().put("input_item_id", itemId).put("input_is_bought", bought),
             accessToken
         )
+    }
+
+    suspend fun loadAnswers(pairId: String, accessToken: String): List<DuoAnswer> {
+        val rows = JSONArray(getRequest(
+            "/rest/v1/duo_answers?select=id,question_id,user_id,answer,created_at&pair_id=eq.$pairId&order=created_at.desc&limit=50",
+            accessToken
+        ))
+        return buildList {
+            for (i in 0 until rows.length()) {
+                val row = rows.getJSONObject(i)
+                add(DuoAnswer(row.getString("id"), row.getString("question_id"), row.getString("user_id"), row.getString("answer"), row.getString("created_at")))
+            }
+        }
+    }
+
+    suspend fun createAnswer(pairId: String, userId: String, questionId: String, answer: String, accessToken: String): DuoAnswer {
+        val rows = JSONArray(request(
+            "/rest/v1/duo_answers?select=id,question_id,user_id,answer,created_at",
+            JSONObject().put("pair_id", pairId).put("user_id", userId)
+                .put("question_id", questionId).put("answer", answer),
+            accessToken,
+            "return=representation"
+        ))
+        if (rows.length() == 0) throw IOException("Сервер не подтвердил сохранение ответа")
+        val row = rows.getJSONObject(0)
+        return DuoAnswer(row.getString("id"), row.getString("question_id"), row.getString("user_id"), row.getString("answer"), row.getString("created_at"))
     }
 
     suspend fun loadMoods(pairId: String, accessToken: String): List<DuoMood> {
