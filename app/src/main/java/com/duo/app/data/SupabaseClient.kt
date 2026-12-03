@@ -21,6 +21,13 @@ data class DuoInvite(
     val expiresAt: String
 )
 
+data class DuoMessage(
+    val id: String,
+    val senderId: String,
+    val body: String,
+    val createdAt: String
+)
+
 object SupabaseClient {
     val isConfigured: Boolean
         get() = BuildConfig.SUPABASE_URL.isNotBlank() &&
@@ -37,6 +44,48 @@ object SupabaseClient {
 
     suspend fun signOut(accessToken: String) {
         request("/auth/v1/logout", JSONObject(), accessToken)
+    }
+
+    suspend fun loadMessages(pairId: String, accessToken: String): List<DuoMessage> {
+        val raw = getRequest(
+            "/rest/v1/duo_messages?select=id,sender_id,body,created_at&pair_id=eq.$pairId&order=created_at.asc",
+            accessToken
+        )
+        val rows = JSONArray(raw)
+        return buildList {
+            for (index in 0 until rows.length()) {
+                val row = rows.getJSONObject(index)
+                add(
+                    DuoMessage(
+                        id = row.getString("id"),
+                        senderId = row.getString("sender_id"),
+                        body = row.getString("body"),
+                        createdAt = row.getString("created_at")
+                    )
+                )
+            }
+        }
+    }
+
+    suspend fun sendMessage(pairId: String, senderId: String, body: String, accessToken: String): DuoMessage {
+        val raw = request(
+            "/rest/v1/duo_messages?select=id,sender_id,body,created_at",
+            JSONObject()
+                .put("pair_id", pairId)
+                .put("sender_id", senderId)
+                .put("body", body),
+            accessToken,
+            "return=representation"
+        )
+        val rows = JSONArray(raw)
+        if (rows.length() == 0) throw IOException("Сервер не подтвердил отправку сообщения")
+        val row = rows.getJSONObject(0)
+        return DuoMessage(
+            id = row.getString("id"),
+            senderId = row.getString("sender_id"),
+            body = row.getString("body"),
+            createdAt = row.getString("created_at")
+        )
     }
 
     suspend fun createInvite(accessToken: String): DuoInvite {
@@ -76,7 +125,37 @@ object SupabaseClient {
         )
     }
 
-    private suspend fun request(path: String, body: JSONObject, accessToken: String?): String =
+
+    private suspend fun getRequest(path: String, accessToken: String): String =
+        withContext(Dispatchers.IO) {
+            if (!isConfigured) throw IOException("Supabase не настроен.")
+            val endpoint = BuildConfig.SUPABASE_URL.trimEnd('/') + path
+            val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 15_000
+                readTimeout = 20_000
+                setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                setRequestProperty("Authorization", "Bearer $accessToken")
+                setRequestProperty("Accept", "application/json")
+            }
+            try {
+                val status = connection.responseCode
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                if (status !in 200..299) {
+                    val message = runCatching {
+                        val json = JSONObject(response)
+                        json.optString("message").ifBlank { json.optString("hint").ifBlank { "HTTP $status" } }
+                    }.getOrDefault("HTTP $status")
+                    throw IOException(message)
+                }
+                response
+            } finally {
+                connection.disconnect()
+            }
+        }
+
+    private suspend fun request(path: String, body: JSONObject, accessToken: String?, prefer: String? = null): String =
         withContext(Dispatchers.IO) {
             if (!isConfigured) throw IOException("Supabase не настроен. Добавьте URL и publishable key в настройки сборки.")
             val endpoint = BuildConfig.SUPABASE_URL.trimEnd('/') + path
@@ -88,6 +167,7 @@ object SupabaseClient {
                 setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
                 setRequestProperty("Content-Type", "application/json")
                 setRequestProperty("Accept", "application/json")
+                if (!prefer.isNullOrBlank()) setRequestProperty("Prefer", prefer)
                 if (!accessToken.isNullOrBlank()) {
                     setRequestProperty("Authorization", "Bearer $accessToken")
                 }
