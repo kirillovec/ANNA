@@ -172,7 +172,7 @@ private fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
         )
         SectionCard(
             "Синхронизация",
-            "Общий аккаунт, чат между двумя телефонами и облачное хранение ещё не подключены.",
+            "Аккаунт, приглашения и общий чат работают при настроенном Supabase. Воспоминания, задачи, фото и другие разделы пока хранятся локально.",
             Icons.Rounded.CloudOff
         )
         OutlinedButton(
@@ -268,7 +268,7 @@ private fun HomeScreen(onPair: () -> Unit, onSettings: () -> Unit, pairConnected
             }
         }
         item { SectionCard("Ваши данные на устройстве", "$messages сообщений · $memories воспоминаний · $tasks дел", Icons.Rounded.Storage) }
-        item { SectionCard("Приватность", "Пока данные хранятся только на этом телефоне. Серверная синхронизация ещё не подключена.", Icons.Rounded.Lock) }
+        item { SectionCard("Приватность", "После подключения Supabase чат синхронизируется между участниками. Воспоминания, задачи и желания пока локальные.", Icons.Rounded.Lock) }
         item { Text("Вы можете пользоваться заметками, списком дел и личным черновиком чата уже сейчас.", color = muted, fontSize = 12.sp) }
     }
 }
