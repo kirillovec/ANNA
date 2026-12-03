@@ -131,7 +131,7 @@ internal class LocalStore(context: Context) {
         val legacy = appContext.getSharedPreferences("duo_local_v1", Context.MODE_PRIVATE)
         if (prefs.getBoolean("legacy_migrated", false)) return
         val editor = prefs.edit()
-        listOf("messages", "memories", "tasks", "shopping", "events", "expenses", "mood", "wishes").forEach { key ->
+        listOf("messages", "memories", "tasks", "shopping", "events", "expenses", "mood", "wishes", "answers").forEach { key ->
             if (!prefs.contains(key)) legacy.getString(key, null)?.let { editor.putString(key, it) }
         }
         val migrationSaved = editor.putBoolean("legacy_migrated", true).commit()
@@ -953,6 +953,19 @@ private fun CloserScreen(store: LocalStore) {
     var localWishes by remember { mutableStateOf(store.read("wishes")) }
     var remoteWishes by remember { mutableStateOf<List<DuoWish>>(emptyList()) }
     var remoteMoods by remember { mutableStateOf<List<DuoMood>>(emptyList()) }
+    var savedAnswers by remember { mutableStateOf(store.read("answers")) }
+    var answer by remember { mutableStateOf("") }
+    val questions = listOf(
+        "Какой момент вместе ты хотел(а) бы повторить?",
+        "Что я делаю такого, от чего тебе становится спокойно?",
+        "Куда нам стоит отправиться вдвоём?",
+        "Какой маленький ритуал ты хотел(а) бы завести?",
+        "За что ты сегодня благодарен(на) нашим отношениям?",
+        "Как я могу поддержать тебя на этой неделе?",
+        "Какое наше общее достижение тебя радует?",
+        "Что нового ты хотел(а) бы попробовать вместе?"
+    )
+    var questionIndex by remember { mutableIntStateOf(java.time.LocalDate.now().dayOfYear % questions.size) }
     var draft by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
@@ -1004,6 +1017,37 @@ private fun CloserScreen(store: LocalStore) {
             }
         }
         if (status.isNotBlank()) Text(status, color = muted, fontSize = 11.sp)
+        Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                Text("ВОПРОС ДЛЯ ДВОИХ", color = MaterialTheme.colorScheme.primary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Text(questions[questionIndex], fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                OutlinedTextField(
+                    answer, { answer = it.take(1000) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Ваш ответ") }
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { questionIndex = (questionIndex + 1) % questions.size }) {
+                        Text("Другой вопрос")
+                    }
+                    Button(
+                        onClick = {
+                            if (answer.isNotBlank()) {
+                                savedAnswers = savedAnswers + "${questions[questionIndex]}\n$answer"
+                                store.write("answers", savedAnswers)
+                                answer = ""
+                                status = "Ответ сохранён на этом устройстве."
+                            }
+                        },
+                        enabled = answer.isNotBlank()
+                    ) { Text("Сохранить ответ") }
+                }
+            }
+        }
+        if (savedAnswers.isNotEmpty()) {
+            Text("Ваши прошлые ответы: ${savedAnswers.size}", color = muted, fontSize = 11.sp)
+        }
         Spacer(Modifier.height(18.dp))
         Text("Как вы себя чувствуете сегодня?", fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
