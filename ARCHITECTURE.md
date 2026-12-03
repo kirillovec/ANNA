@@ -3,7 +3,7 @@
 ## Android
 - Kotlin + Jetpack Compose, minSdk 26.
 - UI разделён на Home, Chat, Memories, Shared Life, Closer.
-- Current 0.2 local MVP: encrypted SharedPreferences via AndroidX Security Crypto / Android Keystore for messages, memories, tasks, mood and wishes; legacy unencrypted v0.1 preferences are migrated and cleared after migration.
+- Current 0.4 local-first MVP: encrypted SharedPreferences via AndroidX Security Crypto / Android Keystore for messages, memories, tasks, mood and wishes; legacy unencrypted v0.1 preferences are migrated and cleared after migration.
 - Next local-first layer: Room for durable offline entities; WorkManager for retryable sync; DataStore for preferences/session metadata.
 - Supabase Auth + Postgres REST for account, pair invitations and basic chat; Realtime + private Storage remain planned for shared state and media.
 - Repository interfaces isolate UI from remote provider and allow a local demo mode.
@@ -30,4 +30,4 @@
 - Provide account deletion, data export, privacy policy, and backup/restore procedure before public release.
 
 ## Current implementation boundary
-The current 0.3.0 APK is a local-first MVP. Account registration/login, invite creation/acceptance, chat send/load, memories, tasks and wishes are wired to Supabase when configured. Chat and list refresh is manual; failed sends fall back to local storage without automatic retry. Mood remains local. Local records and auth tokens are encrypted at rest; export and local erase controls are available. The SQL migrations are not deployed to a live project. Realtime, robust offline queue, media upload, the other shared-data endpoints, and production QA remain implementation work.
+The current 0.4.0 APK is a local-first MVP. Account registration/login, invite creation/acceptance, chat send/load, memories, tasks, shopping, mood and wishes are wired to Supabase when configured. Chat and list refresh is manual; failed sends fall back to local storage without automatic retry. Mood history is shared when configured. Local records and auth tokens are encrypted at rest; export and local erase controls are available. The SQL migrations are not deployed to a live project. Realtime, robust offline queue, media upload, calendar, budget, realtime and robust offline retry, and production QA remain implementation work.
