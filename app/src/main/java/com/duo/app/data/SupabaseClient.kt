@@ -35,6 +35,10 @@ object SupabaseClient {
     suspend fun refreshSession(refreshToken: String): DuoAuthSession =
         authRequest("token?grant_type=refresh_token", JSONObject().put("refresh_token", refreshToken))
 
+    suspend fun signOut(accessToken: String) {
+        request("/auth/v1/logout", JSONObject(), accessToken)
+    }
+
     suspend fun createInvite(accessToken: String): DuoInvite {
         val raw = request(
             "/rest/v1/rpc/duo_create_pair_invite",
