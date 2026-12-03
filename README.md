@@ -32,6 +32,7 @@ The repository now includes:
 - `supabase/migrations/0001_duo_schema.sql`: initial schema, pair membership, one-time invite RPCs, shared content tables, RLS policies, and a private media bucket.
 - `0002_serialize_invite_acceptance.sql`: serializes invite acceptance per pair to prevent concurrent overfilling.
 - `0003_shared_content_permissions.sql`: allows both pair members to manage shared plans and lists while keeping creator identity immutable.
+- `0004_shared_completion_rpc.sql`: RLS-protected RPCs for marking shared tasks and wishes complete.
 - `SUPABASE_SETUP.md`: project setup and client-key safety instructions.
 - `ARCHITECTURE.md`: target architecture and offline-sync/security boundaries.
 
