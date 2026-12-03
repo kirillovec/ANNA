@@ -70,10 +70,20 @@ jobs:
             -PSUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" \
             :app:assembleRelease :app:bundleRelease
       - name: Verify release outputs
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
         run: |
-          test -s app/build/outputs/apk/release/app-release.apk
-          test -s app/build/outputs/bundle/release/app-release.aab
-          apksigner verify --verbose app/build/outputs/apk/release/app-release.apk
+          APK="app/build/outputs/apk/release/app-release.apk"
+          AAB="app/build/outputs/bundle/release/app-release.aab"
+          test -s "$APK"
+          test -s "$AAB"
+
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          test -x "$APKSIGNER"
+          "$APKSIGNER" verify --verbose "$APK"
+
+          jarsigner -verify -verbose -certs "$AAB" >/dev/null
+          echo "APK and AAB exist and their signatures are valid."
       - name: Upload signed release
         uses: actions/upload-artifact@v4
         with:
