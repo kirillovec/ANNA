@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import org.json.JSONObject
 import com.duo.app.data.DuoMessage
+import com.duo.app.data.DuoMemory
 import com.duo.app.data.SupabaseClient
 import kotlinx.coroutines.launch
 import androidx.security.crypto.EncryptedSharedPreferences
@@ -434,26 +435,123 @@ private fun ChatScreen(store: LocalStore) {
 
 @Composable
 private fun MemoriesScreen(store: LocalStore) {
-    var items by remember { mutableStateOf(store.read("memories")) }
+    var localItems by remember { mutableStateOf(store.read("memories")) }
+    var remoteItems by remember { mutableStateOf<List<DuoMemory>>(emptyList()) }
     var title by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    val pairId = store.readText("supabase_pair_id")
+    val userId = store.readText("supabase_user_id")
+    val scope = rememberCoroutineScope()
+
+    suspend fun activeToken(): String {
+        val refresh = store.readText("supabase_refresh_token")
+        if (refresh.isNotBlank()) {
+            val session = SupabaseClient.refreshSession(refresh)
+            session.accessToken?.let { store.writeText("supabase_access_token", it) }
+            session.refreshToken?.let { store.writeText("supabase_refresh_token", it) }
+            return session.accessToken ?: store.readText("supabase_access_token")
+        }
+        return store.readText("supabase_access_token")
+    }
+
+    suspend fun refreshMemories() {
+        val token = activeToken()
+        if (pairId.isBlank() || token.isBlank()) return
+        remoteItems = SupabaseClient.loadMemories(pairId, token)
+        status = "Обновлено · ${remoteItems.size} записей"
+    }
+
+    LaunchedEffect(pairId) {
+        if (pairId.isNotBlank()) {
+            runCatching { refreshMemories() }
+                .onFailure { status = it.message ?: "Не удалось загрузить воспоминания." }
+        }
+    }
+
     Column(Modifier.fillMaxSize().padding(20.dp)) {
-        Text("Наш мир", fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Text("Личные заметки и воспоминания на этом устройстве.", color = muted, fontSize = 12.sp)
-        Spacer(Modifier.height(16.dp))
-        OutlinedTextField(title, { title = it.take(300) }, modifier = Modifier.fillMaxWidth(),
-            label = { Text("Новое воспоминание") }, shape = RoundedCornerShape(16.dp))
-        Button(onClick = { val v=title.trim(); if(v.isNotEmpty()){ items=items+v; store.write("memories",items); title="" } },
-            enabled = title.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Сохранить") }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Наш мир", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (pairId.isBlank()) "Личные заметки на этом устройстве."
+                    else "Общие воспоминания вашей пары.",
+                    color = muted, fontSize = 12.sp
+                )
+            }
+            if (pairId.isNotBlank()) {
+                IconButton(onClick = {
+                    scope.launch {
+                        loading = true
+                        runCatching { refreshMemories() }
+                            .onFailure { status = it.message ?: "Ошибка синхронизации." }
+                        loading = false
+                    }
+                }, enabled = !loading) { Icon(Icons.Rounded.Refresh, contentDescription = "Обновить") }
+            }
+        }
+        if (status.isNotBlank()) Text(status, color = muted, fontSize = 11.sp)
         Spacer(Modifier.height(12.dp))
-        if(items.isEmpty()) Text("Пока нет записей. Сохраните первый важный момент.", color = muted)
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            itemsIndexed(items) { index, item ->
-                Card(colors=CardDefaults.cardColors(containerColor=panel), shape=RoundedCornerShape(16.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment=Alignment.CenterVertically) {
-                        Text(item, Modifier.weight(1f))
-                        IconButton(onClick={ items=items.filterIndexed { i, _ -> i!=index }; store.write("memories",items) }) {
-                            Icon(Icons.Rounded.Delete, contentDescription="Удалить")
+        OutlinedTextField(
+            title, { title = it.take(300) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Новое воспоминание") },
+            shape = RoundedCornerShape(16.dp)
+        )
+        Button(
+            onClick = {
+                val value = title.trim()
+                if (value.isNotEmpty()) {
+                    if (pairId.isNotBlank() && userId.isNotBlank() && store.readText("supabase_access_token").isNotBlank()) {
+                        scope.launch {
+                            loading = true
+                            try {
+                                val item = SupabaseClient.createMemory(pairId, userId, value, activeToken())
+                                remoteItems = remoteItems + item
+                                status = "Воспоминание сохранено для вашей пары."
+                            } catch (error: Exception) {
+                                localItems = localItems + value
+                                store.write("memories", localItems)
+                                status = "Нет связи. Воспоминание сохранено локально."
+                            } finally {
+                                title = ""
+                                loading = false
+                            }
                         }
+                    } else {
+                        localItems = localItems + value
+                        store.write("memories", localItems)
+                        title = ""
+                    }
+                }
+            },
+            enabled = title.isNotBlank() && !loading,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (loading) "Сохранение…" else "Сохранить") }
+        Spacer(Modifier.height(12.dp))
+        if (remoteItems.isEmpty() && localItems.isEmpty()) {
+            Text("Пока нет записей. Сохраните первый важный момент.", color = muted)
+        }
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            itemsIndexed(remoteItems) { _, item ->
+                Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                        Text(item.title)
+                        Text("Общее воспоминание", color = muted, fontSize = 10.sp)
+                    }
+                }
+            }
+            itemsIndexed(localItems) { index, item ->
+                Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(16.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(item)
+                            Text("Только на этом устройстве", color = muted, fontSize = 10.sp)
+                        }
+                        IconButton(onClick = {
+                            localItems = localItems.filterIndexed { i, _ -> i != index }
+                            store.write("memories", localItems)
+                        }) { Icon(Icons.Rounded.Delete, contentDescription = "Удалить") }
                     }
                 }
             }
