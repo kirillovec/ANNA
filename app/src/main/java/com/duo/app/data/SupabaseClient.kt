@@ -303,11 +303,11 @@ object SupabaseClient {
             JSONObject().put("pair_id", pairId).put("user_id", userId)
                 .put("question_key", questionKey).put("answer", answer),
             accessToken,
-            "return=representation"
+            "resolution=merge-duplicates,return=representation"
         ))
         if (rows.length() == 0) throw IOException("Сервер не подтвердил сохранение ответа")
         val row = rows.getJSONObject(0)
-        return DuoAnswer(row.getString("id"), row.getString("question_id"), row.getString("user_id"), row.getString("answer"), row.getString("created_at"))
+        return DuoAnswer(row.getString("id"), row.getString("question_key"), row.getString("user_id"), row.getString("answer"), row.getString("created_at"))
     }
 
     suspend fun loadMoods(pairId: String, accessToken: String): List<DuoMood> {
