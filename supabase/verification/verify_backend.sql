@@ -1,4 +1,4 @@
--- Run after applying migrations 0001 through 0007 in Supabase SQL Editor.
+-- Run after applying migrations 0001 through 0008 in Supabase SQL Editor.
 -- This is a read-only smoke check: it does not create test users or modify app data.
 do $$
 declare
@@ -53,6 +53,19 @@ begin
     where id = 'duo-private' and public = false
   ) then
     raise exception 'Private Storage bucket duo-private is missing or public';
+  end if;
+
+  if has_column_privilege('authenticated', 'public.duo_tasks', 'created_by', 'UPDATE')
+     or has_column_privilege('authenticated', 'public.duo_tasks', 'pair_id', 'UPDATE')
+     or has_column_privilege('authenticated', 'public.duo_shopping_items', 'created_by', 'UPDATE')
+     or has_column_privilege('authenticated', 'public.duo_wishes', 'created_by', 'UPDATE') then
+    raise exception 'authenticated can modify protected creator/pair columns';
+  end if;
+
+  if not has_column_privilege('authenticated', 'public.duo_tasks', 'is_done', 'UPDATE')
+     or not has_column_privilege('authenticated', 'public.duo_shopping_items', 'is_bought', 'UPDATE')
+     or not has_column_privilege('authenticated', 'public.duo_wishes', 'is_done', 'UPDATE') then
+    raise exception 'authenticated is missing shared completion column privileges';
   end if;
 
   if not has_table_privilege('authenticated', 'public.duo_messages', 'SELECT')
