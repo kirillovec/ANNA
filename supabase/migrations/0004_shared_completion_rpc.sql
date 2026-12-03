@@ -2,7 +2,7 @@
 -- This keeps mobile clients compatible with standard HTTPS POST handling
 -- while still enforcing authenticated row-level security.
 create or replace function public.duo_set_task_done(input_task_id uuid, input_is_done boolean)
-returns void
+returns boolean
 language plpgsql
 set search_path = public, pg_temp
 as $$
@@ -15,6 +15,7 @@ begin
   if not found then
     raise exception 'task not found or not in your pair';
   end if;
+  return true;
 end;
 $$;
 
@@ -32,6 +33,7 @@ begin
   if not found then
     raise exception 'wish not found or not in your pair';
   end if;
+  return true;
 end;
 $$;
 
