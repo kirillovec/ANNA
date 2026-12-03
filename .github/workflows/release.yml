@@ -8,7 +8,12 @@ on:
     tags:
       - "v*"
     paths:
+      - "app/src/**"
       - "app/build.gradle.kts"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - "gradle/wrapper/**"
       - ".github/workflows/release.yml"
 
 permissions:
