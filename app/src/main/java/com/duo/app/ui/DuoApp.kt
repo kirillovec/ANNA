@@ -1,6 +1,7 @@
 package com.duo.app.ui
 
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -21,6 +22,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONArray
+import org.json.JSONObject
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 
@@ -36,11 +38,16 @@ private val muted = Color(0xFFAAA3B7)
 fun DuoApp() {
     var selected by remember { mutableStateOf(Tab.HOME) }
     var showPairing by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val store = remember { LocalStore(context) }
 
     if (showPairing) {
         PairingScreen(onBack = { showPairing = false })
+        return
+    }
+    if (showSettings) {
+        SettingsScreen(store, onBack = { showSettings = false })
         return
     }
 
@@ -65,6 +72,7 @@ fun DuoApp() {
             when (selected) {
                 Tab.HOME -> HomeScreen(
                     onPair = { showPairing = true },
+                    onSettings = { showSettings = true },
                     messages = store.read("messages").size,
                     memories = store.read("memories").size,
                     tasks = store.read("tasks").size
@@ -121,18 +129,106 @@ private class LocalStore(context: Context) {
     }
 
     fun add(key: String, value: String) = write(key, read(key) + value)
+
+    fun exportData(): String = JSONObject().apply {
+        listOf("messages", "memories", "tasks", "mood", "wishes").forEach { key ->
+            put(key, JSONArray(read(key)))
+        }
+        put("format", "duo-local-export-v1")
+    }.toString(2)
+
+    fun clearAll() {
+        prefs.edit().clear().putBoolean("legacy_migrated", true).apply()
+    }
+}
+
+
+@Composable
+private fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
+    var confirmDelete by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    Column(
+        Modifier.fillMaxSize().padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, contentDescription = "Назад") }
+            Text("Настройки и данные", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        }
+        SectionCard(
+            "Локальная защита",
+            "Личные записи шифруются на устройстве с использованием Android Keystore. Данные не отправляются на сервер.",
+            Icons.Rounded.Lock
+        )
+        SectionCard(
+            "Синхронизация",
+            "Общий аккаунт, чат между двумя телефонами и облачное хранение ещё не подключены.",
+            Icons.Rounded.CloudOff
+        )
+        OutlinedButton(
+            onClick = {
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "Резервная копия DUO")
+                    putExtra(Intent.EXTRA_TEXT, store.exportData())
+                }
+                context.startActivity(Intent.createChooser(share, "Экспорт данных DUO"))
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Rounded.IosShare, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Экспортировать мои данные")
+        }
+        OutlinedButton(
+            onClick = { confirmDelete = true },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+        ) {
+            Icon(Icons.Rounded.DeleteForever, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Удалить локальные данные")
+        }
+        Text(
+            "Экспорт создаёт текстовую резервную копию. Храните её в безопасном месте: в ней могут быть личные сообщения и заметки.",
+            color = muted, fontSize = 12.sp
+        )
+    }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Удалить все данные DUO?") },
+            text = { Text("Будут удалены локальные сообщения, воспоминания, задачи, настроение и желания. Это действие нельзя отменить.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    store.clearAll()
+                    confirmDelete = false
+                    onBack()
+                }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text("Отмена") }
+            }
+        )
+    }
 }
 
 @Composable
-private fun HomeScreen(onPair: () -> Unit, messages: Int, memories: Int, tasks: Int) {
+private fun HomeScreen(onPair: () -> Unit, onSettings: () -> Unit, messages: Int, memories: Int, tasks: Int) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(22.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Text("DUO", color = MaterialTheme.colorScheme.primary,
-                fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("DUO", color = MaterialTheme.colorScheme.primary,
+                    fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = onSettings) {
+                    Icon(Icons.Rounded.Settings, contentDescription = "Настройки и данные")
+                }
+            }
             Spacer(Modifier.height(18.dp))
             Text("Ваш общий мир.", fontSize = 30.sp, fontWeight = FontWeight.Bold)
             Text("Место, которое принадлежит только вам двоим.", color = muted, fontSize = 14.sp)
