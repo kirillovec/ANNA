@@ -26,6 +26,7 @@ import org.json.JSONObject
 import com.duo.app.data.DuoMessage
 import com.duo.app.data.DuoMemory
 import com.duo.app.data.DuoTask
+import com.duo.app.data.DuoWish
 import com.duo.app.data.SupabaseClient
 import kotlinx.coroutines.launch
 import androidx.security.crypto.EncryptedSharedPreferences
@@ -707,34 +708,147 @@ private fun PlansScreen(store: LocalStore) {
 @Composable
 private fun CloserScreen(store: LocalStore) {
     var mood by remember { mutableStateOf(store.read("mood").lastOrNull() ?: "🙂 Хорошо") }
-    var wishes by remember { mutableStateOf(store.read("wishes")) }
+    var localWishes by remember { mutableStateOf(store.read("wishes")) }
+    var remoteWishes by remember { mutableStateOf<List<DuoWish>>(emptyList()) }
     var draft by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    val pairId = store.readText("supabase_pair_id")
+    val userId = store.readText("supabase_user_id")
+    val scope = rememberCoroutineScope()
+
+    suspend fun activeToken(): String {
+        val refresh = store.readText("supabase_refresh_token")
+        if (refresh.isNotBlank()) {
+            val session = SupabaseClient.refreshSession(refresh)
+            session.accessToken?.let { store.writeText("supabase_access_token", it) }
+            session.refreshToken?.let { store.writeText("supabase_refresh_token", it) }
+            return session.accessToken ?: store.readText("supabase_access_token")
+        }
+        return store.readText("supabase_access_token")
+    }
+
+    suspend fun refreshWishes() {
+        val token = activeToken()
+        if (pairId.isBlank() || token.isBlank()) return
+        remoteWishes = SupabaseClient.loadWishes(pairId, token)
+        status = "Обновлено · ${remoteWishes.size} желаний"
+    }
+
+    LaunchedEffect(pairId) {
+        if (pairId.isNotBlank()) {
+            runCatching { refreshWishes() }
+                .onFailure { status = it.message ?: "Не удалось загрузить желания." }
+        }
+    }
+
     Column(Modifier.fillMaxSize().padding(20.dp)) {
-        Text("Ближе",fontSize=28.sp,fontWeight=FontWeight.Bold)
-        Text("Небольшие вещи, которые помогают быть ближе.",color=muted,fontSize=12.sp)
-        Spacer(Modifier.height(18.dp))
-        Text("Как вы себя чувствуете сегодня?",fontWeight=FontWeight.SemiBold)
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            listOf("😔 Тяжело","😐 Обычно","🙂 Хорошо","😍 Отлично").forEach { option ->
-                FilterChip(selected=mood==option,onClick={mood=option;store.write("mood",listOf(option))},label={Text(option,fontSize=10.sp)})
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Ближе", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Text("Небольшие вещи, которые помогают быть ближе.", color = muted, fontSize = 12.sp)
+            }
+            if (pairId.isNotBlank()) {
+                IconButton(onClick = {
+                    scope.launch {
+                        loading = true
+                        runCatching { refreshWishes() }
+                            .onFailure { status = it.message ?: "Ошибка синхронизации." }
+                        loading = false
+                    }
+                }, enabled = !loading) { Icon(Icons.Rounded.Refresh, contentDescription = "Обновить") }
             }
         }
-        Spacer(Modifier.height(24.dp))
-        Text("Список желаний",fontWeight=FontWeight.SemiBold)
-        OutlinedTextField(draft,{draft=it.take(200)},modifier=Modifier.fillMaxWidth(),
-            label={Text("Что хотите сделать вместе?")},shape=RoundedCornerShape(16.dp))
-        Button(onClick={val v=draft.trim();if(v.isNotEmpty()){wishes=wishes+v;store.write("wishes",wishes);draft=""}},
-            enabled=draft.isNotBlank(),modifier=Modifier.fillMaxWidth()) { Text("Добавить желание") }
+        if (status.isNotBlank()) Text(status, color = muted, fontSize = 11.sp)
+        Spacer(Modifier.height(18.dp))
+        Text("Как вы себя чувствуете сегодня?", fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
-        LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            itemsIndexed(wishes) { index,wish ->
-                Card(colors=CardDefaults.cardColors(containerColor=panel),shape=RoundedCornerShape(14.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(start=14.dp),verticalAlignment=Alignment.CenterVertically) {
-                        Text(wish,Modifier.weight(1f))
-                        IconButton(onClick={wishes=wishes.filterIndexed{i,_->i!=index};store.write("wishes",wishes)}) {
-                            Icon(Icons.Rounded.Delete,contentDescription="Удалить желание")
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("😔 Тяжело", "😐 Обычно", "🙂 Хорошо", "😍 Отлично").forEach { option ->
+                FilterChip(
+                    selected = mood == option,
+                    onClick = { mood = option; store.write("mood", listOf(option)) },
+                    label = { Text(option, fontSize = 10.sp) }
+                )
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+        Text("Список желаний", fontWeight = FontWeight.SemiBold)
+        OutlinedTextField(
+            draft, { draft = it.take(200) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Что хотите сделать вместе?") },
+            shape = RoundedCornerShape(16.dp)
+        )
+        Button(
+            onClick = {
+                val value = draft.trim()
+                if (value.isNotEmpty()) {
+                    if (pairId.isNotBlank() && userId.isNotBlank() && store.readText("supabase_access_token").isNotBlank()) {
+                        scope.launch {
+                            loading = true
+                            try {
+                                val wish = SupabaseClient.createWish(pairId, userId, value, activeToken())
+                                remoteWishes = remoteWishes + wish
+                                status = "Желание добавлено в общий список."
+                            } catch (error: Exception) {
+                                localWishes = localWishes + value
+                                store.write("wishes", localWishes)
+                                status = "Нет связи. Желание сохранено локально."
+                            } finally {
+                                draft = ""
+                                loading = false
+                            }
                         }
+                    } else {
+                        localWishes = localWishes + value
+                        store.write("wishes", localWishes)
+                        draft = ""
+                    }
+                }
+            },
+            enabled = draft.isNotBlank() && !loading,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (loading) "Сохранение…" else "Добавить желание") }
+        Spacer(Modifier.height(8.dp))
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            itemsIndexed(remoteWishes) { index, wish ->
+                Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(14.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(wish.title)
+                            Text(if (wish.done) "Выполнено" else "Общее желание", color = muted, fontSize = 10.sp)
+                        }
+                        if (!wish.done) {
+                            IconButton(onClick = {
+                                scope.launch {
+                                    loading = true
+                                    try {
+                                        SupabaseClient.setWishDone(wish.id, true, activeToken())
+                                        remoteWishes = remoteWishes.toMutableList().also { it[index] = wish.copy(done = true) }
+                                        status = "Желание отмечено выполненным."
+                                    } catch (error: Exception) {
+                                        status = error.message ?: "Не удалось обновить желание."
+                                    } finally { loading = false }
+                                }
+                            }, enabled = !loading) {
+                                Icon(Icons.Rounded.CheckCircle, contentDescription = "Отметить выполненным")
+                            }
+                        }
+                    }
+                }
+            }
+            itemsIndexed(localWishes) { index, wish ->
+                Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(14.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(wish)
+                            Text("Только на этом устройстве", color = muted, fontSize = 10.sp)
+                        }
+                        IconButton(onClick = {
+                            localWishes = localWishes.filterIndexed { i, _ -> i != index }
+                            store.write("wishes", localWishes)
+                        }) { Icon(Icons.Rounded.Delete, contentDescription = "Удалить желание") }
                     }
                 }
             }
