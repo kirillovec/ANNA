@@ -14,7 +14,7 @@ A private, Android-first shared space for two people. Built with Kotlin and Jetp
 
 ## Current limitations
 
-Version 0.4.0 is a local-first MVP, not a finished production app. Local records and auth tokens are encrypted on-device. Supabase email registration/login, pair invitations with QR display, and basic send/load operations for chat, memories, tasks, shopping, mood and wishes are wired in the Android client. They require a provisioned Supabase project, applied migrations, and the two public client settings as GitHub Actions secrets. Chat and list refresh is manual; realtime subscriptions and automatic offline retry are not implemented. Photo upload, calendar, budget, relationship games, and push notifications remain unimplemented.
+Version 0.5.0 is a local-first MVP, not a finished production app. Local records and auth tokens are encrypted on-device. Supabase email registration/login, pair invitations with QR display, and basic shared operations for chat, memories, tasks, shopping, mood, wishes, calendar events and expenses are wired in the Android client. They require a provisioned Supabase project, applied migrations, and the two public client settings as GitHub Actions secrets. Chat and list refresh is manual; realtime subscriptions and automatic offline retry are not implemented. Photo upload, relationship games, realtime subscriptions, automatic offline retry, and push notifications remain unimplemented.
 
 ## Build
 
@@ -38,8 +38,8 @@ The repository now includes:
 - `SUPABASE_SETUP.md`: project setup and client-key safety instructions.
 - `ARCHITECTURE.md`: target architecture and offline-sync/security boundaries.
 
-The migration is committed but **has not been applied to a live Supabase project or tested against a provisioned database**. The Android client calls Supabase Auth, invite RPCs, and REST endpoints for chat, memories, tasks, shopping, mood and wishes when configured. The SQL migrations have not been applied to a live project and no end-to-end server test has been performed. Follow the setup guide to activate account, pairing, and shared-data flows.
+The migration is committed but **has not been applied to a live Supabase project or tested against a provisioned database**. The Android client calls Supabase Auth, invite RPCs, and REST endpoints for chat, memories, tasks, shopping, mood, wishes, calendar events and expenses when configured. The SQL migrations have not been applied to a live project and no end-to-end server test has been performed. Follow the setup guide to activate account, pairing, and shared-data flows.
 
 ## Build status
 
-The debug APK build has passed in GitHub Actions through the 0.3.0 chat milestone; the 0.4.0 build is running after shared shopping and mood updates. The APK is a development build and is not release-signed. Local export and deletion are implemented; production account deletion and backend data-retention policies still need implementation. A production release still requires backend integration, database/RLS tests, functional tests, a release signing key stored outside source control, privacy policy, and release QA.
+The 0.4.0 build passed in GitHub Actions. The 0.5.0 build is running after calendar and budget screens were added. The APK is a development build and is not release-signed. Local export and deletion are implemented; production account deletion and backend data-retention policies still need implementation. A production release still requires backend integration, database/RLS tests, functional tests, a release signing key stored outside source control, privacy policy, and release QA.
