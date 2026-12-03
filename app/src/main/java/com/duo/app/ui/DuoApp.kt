@@ -179,7 +179,7 @@ private fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
         )
         SectionCard(
             "Синхронизация",
-            "Аккаунт, приглашения, чат, воспоминания, задачи и желания работают при настроенном Supabase. Фото, календарь, покупки и бюджет пока не подключены.",
+            "Аккаунт, приглашения, чат, воспоминания, задачи, покупки и желания работают при настроенном Supabase. Фото, календарь и бюджет пока не подключены.",
             Icons.Rounded.CloudOff
         )
         OutlinedButton(
@@ -275,7 +275,7 @@ private fun HomeScreen(onPair: () -> Unit, onSettings: () -> Unit, pairConnected
             }
         }
         item { SectionCard("Ваши данные на устройстве", "$messages сообщений · $memories воспоминаний · $tasks дел · $shopping покупок", Icons.Rounded.Storage) }
-        item { SectionCard("Приватность", "При настроенном Supabase чат, воспоминания, задачи и желания доступны обоим участникам. Фото, календарь, покупки и бюджет ещё не подключены.", Icons.Rounded.Lock) }
+        item { SectionCard("Приватность", "При настроенном Supabase чат, воспоминания, задачи, покупки и желания доступны обоим участникам. Фото, календарь и бюджет ещё не подключены.", Icons.Rounded.Lock) }
         item { Text("Вы можете пользоваться заметками, списком дел и личным черновиком чата уже сейчас.", color = muted, fontSize = 12.sp) }
     }
 }
