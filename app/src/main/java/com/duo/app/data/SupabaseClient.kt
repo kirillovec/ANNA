@@ -164,7 +164,7 @@ object SupabaseClient {
         ))
         if (rows.length() == 0) throw IOException("Сервер не подтвердил сохранение воспоминания")
         val row = rows.getJSONObject(0)
-        return DuoMemory(row.getString("id"), row.optString("title"), row.optString("note"), row.optString("media_path").takeIf { it.isNotBlank() }, row.getString("created_at"))
+        return DuoMemory(row.getString("id"), row.optString("title"), row.optString("note"), row.optString("media_path").takeIf { it.isNotBlank() && it != "null" }, row.getString("created_at"))
     }
 
     suspend fun loadTasks(pairId: String, accessToken: String): List<DuoTask> {
