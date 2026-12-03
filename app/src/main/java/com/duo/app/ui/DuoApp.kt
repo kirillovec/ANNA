@@ -120,7 +120,7 @@ internal class LocalStore(context: Context) {
         val legacy = appContext.getSharedPreferences("duo_local_v1", Context.MODE_PRIVATE)
         if (prefs.getBoolean("legacy_migrated", false)) return
         val editor = prefs.edit()
-        listOf("messages", "memories", "tasks", "shopping", "mood", "wishes").forEach { key ->
+        listOf("messages", "memories", "tasks", "shopping", "events", "expenses", "mood", "wishes").forEach { key ->
             if (!prefs.contains(key)) legacy.getString(key, null)?.let { editor.putString(key, it) }
         }
         val migrationSaved = editor.putBoolean("legacy_migrated", true).commit()
@@ -179,7 +179,7 @@ private fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
         )
         SectionCard(
             "Синхронизация",
-            "Аккаунт, приглашения, чат, воспоминания, задачи, покупки и желания работают при настроенном Supabase. Фото, календарь и бюджет пока не подключены.",
+            "Аккаунт, приглашения, чат, воспоминания, задачи, покупки и желания работают при настроенном Supabase. Фото пока не подключены.",
             Icons.Rounded.CloudOff
         )
         OutlinedButton(
@@ -215,7 +215,7 @@ private fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Удалить все данные DUO?") },
-            text = { Text("Будут удалены локальные сообщения, воспоминания, задачи, покупки, настроение, желания и сохранённые токены входа. Это действие нельзя отменить.") },
+            text = { Text("Будут удалены локальные сообщения, воспоминания, задачи, покупки, события, расходы, настроение, желания и сохранённые токены входа. Это действие нельзя отменить.") },
             confirmButton = {
                 TextButton(onClick = {
                     store.clearAll()
@@ -574,9 +574,15 @@ private fun PlansScreen(store: LocalStore) {
         ) {
             FilterChip(selected = section == "tasks", onClick = { section = "tasks" }, label = { Text("Задачи") })
             FilterChip(selected = section == "shopping", onClick = { section = "shopping" }, label = { Text("Покупки") })
+            FilterChip(selected = section == "calendar", onClick = { section = "calendar" }, label = { Text("Календарь") })
+            FilterChip(selected = section == "budget", onClick = { section = "budget" }, label = { Text("Бюджет") })
         }
-        if (section == "tasks") TasksScreen(store, Modifier.weight(1f))
-        else ShoppingScreen(store, Modifier.weight(1f))
+        when (section) {
+            "tasks" -> TasksScreen(store, Modifier.weight(1f))
+            "shopping" -> ShoppingScreen(store, Modifier.weight(1f))
+            "calendar" -> CalendarScreen(store, Modifier.weight(1f))
+            else -> BudgetScreen(store, Modifier.weight(1f))
+        }
     }
 }
 
