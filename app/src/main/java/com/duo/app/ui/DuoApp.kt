@@ -1,6 +1,7 @@
 package com.duo.app.ui
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,6 +21,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONArray
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 
 private enum class Tab(val title: String) {
     HOME("Главная"), CHAT("Чат"), MEMORIES("Наш мир"),
@@ -75,17 +78,48 @@ fun DuoApp() {
     }
 }
 
+@Suppress("DEPRECATION")
 private class LocalStore(context: Context) {
-    private val prefs = context.getSharedPreferences("duo_local_v1", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs: SharedPreferences = createEncryptedPreferences(appContext)
+
+    init { migrateLegacyData() }
+
+    private fun createEncryptedPreferences(context: Context): SharedPreferences {
+        val masterKey = MasterKey.Builder(context)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build()
+        return EncryptedSharedPreferences.create(
+            context,
+            "duo_secure_v1",
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
+    }
+
+    private fun migrateLegacyData() {
+        val legacy = appContext.getSharedPreferences("duo_local_v1", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("legacy_migrated", false)) return
+        val editor = prefs.edit()
+        listOf("messages", "memories", "tasks", "mood", "wishes").forEach { key ->
+            if (!prefs.contains(key)) legacy.getString(key, null)?.let { editor.putString(key, it) }
+        }
+        editor.putBoolean("legacy_migrated", true).apply()
+        legacy.edit().clear().apply()
+    }
+
     fun read(key: String): List<String> {
         val array = runCatching { JSONArray(prefs.getString(key, "[]")) }.getOrElse { JSONArray() }
         return buildList { for (i in 0 until array.length()) add(array.optString(i)) }
     }
+
     fun write(key: String, values: List<String>) {
         val array = JSONArray()
         values.forEach { array.put(it) }
         prefs.edit().putString(key, array.toString()).apply()
     }
+
     fun add(key: String, value: String) = write(key, read(key) + value)
 }
 
