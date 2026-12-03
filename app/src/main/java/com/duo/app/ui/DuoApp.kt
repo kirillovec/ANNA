@@ -214,7 +214,7 @@ private fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Удалить все данные DUO?") },
-            text = { Text("Будут удалены локальные сообщения, воспоминания, задачи, настроение и желания. Это действие нельзя отменить.") },
+            text = { Text("Будут удалены локальные сообщения, воспоминания, задачи, покупки, настроение, желания и сохранённые токены входа. Это действие нельзя отменить.") },
             confirmButton = {
                 TextButton(onClick = {
                     store.clearAll()
