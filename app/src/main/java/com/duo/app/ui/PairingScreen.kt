@@ -2,56 +2,215 @@ package com.duo.app.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.duo.app.data.DuoAuthSession
+import com.duo.app.data.SupabaseClient
+import kotlinx.coroutines.launch
 
 @Composable
-fun PairingScreen(onBack: () -> Unit) {
+fun PairingScreen(store: LocalStore, onBack: () -> Unit) {
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var inviteCode by remember { mutableStateOf("") }
+    var createdCode by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    var accessToken by remember { mutableStateOf(store.readText("supabase_access_token")) }
+    var refreshToken by remember { mutableStateOf(store.readText("supabase_refresh_token")) }
+    val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
+    val signedIn = accessToken.isNotBlank()
+
+    fun saveSession(session: DuoAuthSession) {
+        session.accessToken?.let {
+            accessToken = it
+            store.writeText("supabase_access_token", it)
+        }
+        session.refreshToken?.let {
+            refreshToken = it
+            store.writeText("supabase_refresh_token", it)
+        }
+        session.userId?.let { store.writeText("supabase_user_id", it) }
+    }
+
+    suspend fun currentToken(): String {
+        if (refreshToken.isNotBlank()) {
+            val refreshed = SupabaseClient.refreshSession(refreshToken)
+            saveSession(refreshed)
+            return refreshed.accessToken ?: accessToken
+        }
+        return accessToken
+    }
+
     Column(
-        Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        Modifier.fillMaxSize().padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         TextButton(onClick = onBack) { Text("← Назад") }
         Text("Подключить второго", style = MaterialTheme.typography.headlineMedium)
-        Card(shape = RoundedCornerShape(22.dp)) {
-            Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                Icon(Icons.Rounded.CloudOff, contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(42.dp))
-                Spacer(Modifier.height(12.dp))
-                Text("Сервер ещё не подключён", style = MaterialTheme.typography.titleLarge)
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "Мы не показываем фиктивный код: он не смог бы подключить второе устройство. " +
-                        "Сначала нужно развернуть Supabase, включить вход пользователей и подключить " +
-                        "защищённые функции приглашений.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        if (!SupabaseClient.isConfigured) {
+            Card(shape = RoundedCornerShape(22.dp)) {
+                Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                    Icon(Icons.Rounded.CloudOff, contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp))
+                    Spacer(Modifier.height(8.dp))
+                    Text("Supabase ещё не настроен", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "Добавьте SUPABASE_URL и SUPABASE_PUBLISHABLE_KEY в GitHub Actions Secrets и пересоберите APK. " +
+                            "Пока эти значения пустые, регистрация и приглашения отключены.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else if (!signedIn) {
+            Text("Сначала создайте аккаунт или войдите в существующий.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedTextField(
+                value = email, onValueChange = { email = it.trim() },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Электронная почта") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrect = false),
+                singleLine = true
+            )
+            OutlinedTextField(
+                value = password, onValueChange = { password = it },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Пароль") },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                singleLine = true
+            )
+            Button(
+                onClick = {
+                    scope.launch {
+                        loading = true
+                        status = ""
+                        try {
+                            val session = SupabaseClient.signIn(email, password)
+                            if (session.accessToken.isNullOrBlank()) {
+                                status = "Сервер не выдал сессию. Проверьте почту и настройки Auth."
+                            } else {
+                                saveSession(session)
+                                status = "Вы вошли. Теперь можно создать или принять приглашение."
+                            }
+                        } catch (error: Exception) {
+                            status = error.message ?: "Не удалось войти."
+                        } finally { loading = false }
+                    }
+                },
+                enabled = !loading && email.contains("@") && password.length >= 6,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (loading) "Подождите…" else "Войти") }
+            OutlinedButton(
+                onClick = {
+                    scope.launch {
+                        loading = true
+                        status = ""
+                        try {
+                            val session = SupabaseClient.signUp(email, password)
+                            if (session.accessToken.isNullOrBlank()) {
+                                status = "Аккаунт создан. Подтвердите адрес электронной почты, затем войдите."
+                            } else {
+                                saveSession(session)
+                                status = "Аккаунт создан и подключён."
+                            }
+                        } catch (error: Exception) {
+                            status = error.message ?: "Не удалось создать аккаунт."
+                        } finally { loading = false }
+                    }
+                },
+                enabled = !loading && email.contains("@") && password.length >= 6,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Создать аккаунт") }
+        } else {
+            Card(shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Text("Аккаунт подключён", style = MaterialTheme.typography.titleLarge)
+                    Text("Сессия хранится в зашифрованном локальном хранилище.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(10.dp))
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                loading = true
+                                status = ""
+                                try {
+                                    val invite = SupabaseClient.createInvite(currentToken())
+                                    createdCode = invite.code
+                                    status = "Код действует до ${invite.expiresAt}."
+                                } catch (error: Exception) {
+                                    status = error.message ?: "Не удалось создать приглашение."
+                                } finally { loading = false }
+                            }
+                        },
+                        enabled = !loading,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Создать приглашение") }
+                    if (createdCode.isNotBlank()) {
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Text(createdCode, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+                            IconButton(onClick = { clipboard.setText(AnnotatedString(createdCode)) }) {
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = "Скопировать код")
+                            }
+                        }
+                    }
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                    Text("Принять приглашение", style = MaterialTheme.typography.titleMedium)
+                    OutlinedTextField(
+                        value = inviteCode,
+                        onValueChange = { inviteCode = it.uppercase().filter { ch -> ch.isLetterOrDigit() }.take(10) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Код из 10 символов") },
+                        singleLine = true
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                loading = true
+                                status = ""
+                                try {
+                                    val pairId = SupabaseClient.acceptInvite(currentToken(), inviteCode)
+                                    status = "Подключение пары подтверждено. ID пространства: $pairId"
+                                    inviteCode = ""
+                                } catch (error: Exception) {
+                                    status = error.message ?: "Не удалось принять приглашение."
+                                } finally { loading = false }
+                            }
+                        },
+                        enabled = !loading && inviteCode.length == 10,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Подключиться по коду") }
+                    TextButton(onClick = {
+                        store.writeText("supabase_access_token", "")
+                        store.writeText("supabase_refresh_token", "")
+                        store.writeText("supabase_user_id", "")
+                        accessToken = ""
+                        refreshToken = ""
+                        createdCode = ""
+                        status = "Вы вышли из аккаунта."
+                    }) {
+                        Icon(Icons.Rounded.Logout, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Выйти")
+                    }
+                }
             }
         }
-        Card(shape = RoundedCornerShape(22.dp)) {
-            Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                Icon(Icons.Rounded.QrCode2, contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(34.dp))
-                Spacer(Modifier.height(10.dp))
-                Text("Как будет работать приглашение", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "1. Создаёте личное пространство.\n" +
-                        "2. Получаете одноразовый код или QR на 24 часа.\n" +
-                        "3. Второй участник входит в DUO и сканирует QR или вводит код.\n" +
-                        "4. После подтверждения ваши данные становятся общими.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
+        if (status.isNotBlank()) {
+            Text(status, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
         }
         Text(
-            "Схема базы данных и серверные функции уже добавлены в репозиторий. " +
-                "Осталось развернуть проект и связать с ним приложение.",
+            "Коды приглашения одноразовые и действуют 24 часа. Пароль не сохраняется в приложении.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall
         )
