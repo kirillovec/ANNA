@@ -191,14 +191,24 @@ fun PairingScreen(store: LocalStore, onBack: () -> Unit) {
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Подключиться по коду") }
                     TextButton(onClick = {
-                        store.writeText("supabase_access_token", "")
-                        store.writeText("supabase_refresh_token", "")
-                        store.writeText("supabase_user_id", "")
-                        accessToken = ""
-                        refreshToken = ""
-                        createdCode = ""
-                        status = "Вы вышли из аккаунта."
-                    }) {
+                        scope.launch {
+                            loading = true
+                            try {
+                                if (accessToken.isNotBlank()) SupabaseClient.signOut(accessToken)
+                            } catch (_: Exception) {
+                                // Local credentials are still cleared if the network is unavailable.
+                            } finally {
+                                store.writeText("supabase_access_token", "")
+                                store.writeText("supabase_refresh_token", "")
+                                store.writeText("supabase_user_id", "")
+                                accessToken = ""
+                                refreshToken = ""
+                                createdCode = ""
+                                status = "Вы вышли из аккаунта."
+                                loading = false
+                            }
+                        }
+                    }, enabled = !loading) {
                         Icon(Icons.Rounded.Logout, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
                         Text("Выйти")
