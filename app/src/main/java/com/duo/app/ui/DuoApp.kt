@@ -73,6 +73,7 @@ fun DuoApp() {
                 Tab.HOME -> HomeScreen(
                     onPair = { showPairing = true },
                     onSettings = { showSettings = true },
+                    pairConnected = store.readText("supabase_pair_id").isNotBlank(),
                     messages = store.read("messages").size,
                     memories = store.read("memories").size,
                     tasks = store.read("tasks").size
@@ -221,7 +222,7 @@ private fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
 }
 
 @Composable
-private fun HomeScreen(onPair: () -> Unit, onSettings: () -> Unit, messages: Int, memories: Int, tasks: Int) {
+private fun HomeScreen(onPair: () -> Unit, onSettings: () -> Unit, pairConnected: Boolean, messages: Int, memories: Int, tasks: Int) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(22.dp),
@@ -246,14 +247,20 @@ private fun HomeScreen(onPair: () -> Unit, onSettings: () -> Unit, messages: Int
                 Column(Modifier.padding(20.dp)) {
                     Text("ВАШЕ ПРОСТРАНСТВО", color = Color(0xFFC9B7FF), fontSize = 11.sp, letterSpacing = 2.sp)
                     Spacer(Modifier.height(12.dp))
-                    Text("Начните создавать вашу историю", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Приглашение второго участника появится после подключения сервера.",
-                        color = Color(0xFFD0C9DC), fontSize = 13.sp)
+                    Text(
+                        if (pairConnected) "Ваше пространство подключено" else "Создайте ваше пространство вдвоём",
+                        fontSize = 21.sp, fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        if (pairConnected) "Приглашение принято. Следующий этап — синхронизация общих данных."
+                        else "Войдите или зарегистрируйтесь, чтобы создать приглашение для второго участника.",
+                        color = Color(0xFFD0C9DC), fontSize = 13.sp
+                    )
                     Spacer(Modifier.height(14.dp))
                     OutlinedButton(onClick = onPair, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Rounded.QrCode2, null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Открыть подключение")
+                        Text(if (pairConnected) "Управлять подключением" else "Подключить второго")
                     }
                 }
             }
