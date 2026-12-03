@@ -25,6 +25,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import com.duo.app.data.DuoMessage
 import com.duo.app.data.SupabaseClient
+import kotlinx.coroutines.launch
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 
