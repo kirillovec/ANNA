@@ -43,7 +43,7 @@ fun DuoApp() {
     val store = remember { LocalStore(context) }
 
     if (showPairing) {
-        PairingScreen(onBack = { showPairing = false })
+        PairingScreen(store = store, onBack = { showPairing = false })
         return
     }
     if (showSettings) {
@@ -87,7 +87,7 @@ fun DuoApp() {
 }
 
 @Suppress("DEPRECATION")
-private class LocalStore(context: Context) {
+internal class LocalStore(context: Context) {
     private val appContext = context.applicationContext
     private val prefs: SharedPreferences = createEncryptedPreferences(appContext)
 
@@ -129,6 +129,13 @@ private class LocalStore(context: Context) {
     }
 
     fun add(key: String, value: String) = write(key, read(key) + value)
+
+    fun readText(key: String, defaultValue: String = ""): String =
+        prefs.getString(key, defaultValue).orEmpty()
+
+    fun writeText(key: String, value: String) {
+        prefs.edit().putString(key, value).apply()
+    }
 
     fun exportData(): String = JSONObject().apply {
         listOf("messages", "memories", "tasks", "mood", "wishes").forEach { key ->
