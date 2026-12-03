@@ -31,6 +31,7 @@ data class DuoMessage(
 data class DuoMemory(val id: String, val title: String, val note: String, val createdAt: String)
 data class DuoTask(val id: String, val title: String, val details: String, val done: Boolean, val createdAt: String)
 data class DuoWish(val id: String, val title: String, val done: Boolean, val createdAt: String)
+data class DuoMood(val id: String, val userId: String, val mood: Int, val note: String, val createdAt: String)
 
 object SupabaseClient {
     val isConfigured: Boolean
@@ -147,6 +148,28 @@ object SupabaseClient {
             "/rest/v1/rpc/duo_set_task_done",
             JSONObject().put("input_task_id", taskId).put("input_is_done", done),
             accessToken
+        )
+    }
+
+    suspend fun loadMoods(pairId: String, accessToken: String): List<DuoMood> {
+        val rows = JSONArray(getRequest(
+            "/rest/v1/duo_moods?select=id,user_id,mood,note,created_at&pair_id=eq.$pairId&order=created_at.desc&limit=10",
+            accessToken
+        ))
+        return buildList {
+            for (i in 0 until rows.length()) {
+                val row = rows.getJSONObject(i)
+                add(DuoMood(row.getString("id"), row.getString("user_id"), row.getInt("mood"), row.optString("note"), row.getString("created_at")))
+            }
+        }
+    }
+
+    suspend fun recordMood(pairId: String, userId: String, mood: Int, accessToken: String) {
+        request(
+            "/rest/v1/duo_moods",
+            JSONObject().put("pair_id", pairId).put("user_id", userId).put("mood", mood),
+            accessToken,
+            "return=minimal"
         )
     }
 
