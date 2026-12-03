@@ -1047,7 +1047,7 @@ private fun CloserScreen(store: LocalStore) {
                                         try {
                                             val questionKey = question
                                             val saved = SupabaseClient.createAnswer(pairId, userId, questionKey, answerValue, activeToken())
-                                            remoteAnswers = listOf(saved) + remoteAnswers
+                                            remoteAnswers = listOf(saved) + remoteAnswers.filterNot { it.questionKey == saved.questionKey && it.userId == saved.userId }
                                             status = "Ответ сохранён и доступен участнику пары."
                                         } catch (error: Exception) {
                                             status = "Ответ сохранён локально: ${error.message ?: "сервер недоступен"}"
