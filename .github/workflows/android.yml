@@ -22,14 +22,6 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Restore DuoApp.kt from last known good commit
-        run: |
-          if ! grep -q "fun CloserScreen" app/src/main/java/com/duo/app/ui/DuoApp.kt 2>/dev/null; then
-            echo "DuoApp.kt is broken — restoring from e021c481..."
-            git checkout e021c4813f9da3778d1505cbc67822865fad7553 -- app/src/main/java/com/duo/app/ui/DuoApp.kt
-          fi
-          grep -q "fun CloserScreen" app/src/main/java/com/duo/app/ui/DuoApp.kt
-          echo "DuoApp.kt OK ($(wc -c < app/src/main/java/com/duo/app/ui/DuoApp.kt) bytes)"
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
