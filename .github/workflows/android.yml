@@ -20,19 +20,16 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Restore DuoApp.kt (with couple game)
+        with:
+          fetch-depth: 0
+      - name: Restore DuoApp.kt from last known good commit
         run: |
-          python3 - <<'PY'
-          import base64, gzip, pathlib
-          b64 = pathlib.Path("scripts/DuoApp.kt.gz.b64").read_text().strip()
-          data = gzip.decompress(base64.b64decode(b64))
-          path = pathlib.Path("app/src/main/java/com/duo/app/ui/DuoApp.kt")
-          path.parent.mkdir(parents=True, exist_ok=True)
-          path.write_bytes(data)
-          print(f"Restored {path} ({len(data)} bytes)")
-          assert b"CloserScreen" in data
-          print("OK: CloserScreen present")
-          PY
+          if ! grep -q "fun CloserScreen" app/src/main/java/com/duo/app/ui/DuoApp.kt 2>/dev/null; then
+            echo "DuoApp.kt is broken — restoring from e021c481..."
+            git checkout e021c4813f9da3778d1505cbc67822865fad7553 -- app/src/main/java/com/duo/app/ui/DuoApp.kt
+          fi
+          grep -q "fun CloserScreen" app/src/main/java/com/duo/app/ui/DuoApp.kt
+          echo "DuoApp.kt OK ($(wc -c < app/src/main/java/com/duo/app/ui/DuoApp.kt) bytes)"
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
