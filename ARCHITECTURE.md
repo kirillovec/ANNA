@@ -1,33 +1,48 @@
 # DUO — architecture
 
-## Android
-- Kotlin + Jetpack Compose, minSdk 26.
-- UI разделён на Home, Chat, Memories, Shared Life, Closer.
-- Current 0.4 local-first MVP: encrypted SharedPreferences via AndroidX Security Crypto / Android Keystore for messages, memories, tasks, mood and wishes; legacy unencrypted v0.1 preferences are migrated and cleared after migration.
-- Next local-first layer: Room for durable offline entities; WorkManager for retryable sync; DataStore for preferences/session metadata.
-- Supabase Auth + Postgres REST for account, pair invitations and basic chat; Realtime + private Storage remain planned for shared state and media.
-- Repository interfaces isolate UI from remote provider and allow a local demo mode.
+## Android client
+
+- Kotlin + Jetpack Compose, minSdk 26, target/compile SDK 35.
+- UI entry point: `DuoApp.kt` (navigation shell). Screen modules: Home, Chat, Memories, Shared Life, Closer, Pairing and Settings.
+- `data/LocalStore.kt` owns encrypted local preferences through AndroidX Security Crypto / Android Keystore. It migrates legacy `duo_local_v1` values before clearing the old store.
+- `data/SupabaseClient.kt` contains Supabase Auth, PostgREST, RPC and private Storage requests.
+- Local records and auth tokens are encrypted at rest. The settings export currently exports local content records only; it is not a full cloud-account export.
+- Room, WorkManager and DataStore dependencies are present/planned, but the current persistence and sync implementation does not yet use a durable Room outbox or scheduled retry worker.
+
+## Current feature boundary
+
+When Supabase URL and publishable/anon key are configured and migrations are applied, the client supports:
+
+- Email registration/login, refresh-token renewal, sign-out and one-time pair invitations.
+- Shared chat, memories, private photo upload/download, tasks, shopping, calendar events, expenses, mood, wishes and question answers.
+- Local-only fallback records when no pair/server is configured or a cloud write fails.
+
+Chat and list refresh is manual. There are no realtime subscriptions and no automatic retry/reconciliation of local fallback records. A successful Android build does not prove a live Supabase project is configured or that the policies have passed runtime authorization tests.
 
 ## Data ownership and isolation
-- Every shared record carries pair_id.
+
+- Every shared record carries `pair_id`.
 - A user may belong to one pair; a pair has at most two members.
-- Postgres RLS is the security boundary. Client-side filtering is not authorization.
-- Private media is stored under pair/user paths and read through authenticated Storage policies.
-- Invitation codes are one-time, expire after 24 hours, and are stored as SHA-256 hashes. RPC locks invite row during acceptance.
+- Postgres Row Level Security (RLS) is the authorization boundary. Client-side filtering is not authorization.
+- Pair invitations are created/accepted only through security-definer RPCs. Codes are one-time, expire after 24 hours, and are stored as SHA-256 hashes.
+- Private media uses the non-public `duo-private` Storage bucket and pair/user-scoped object paths.
+- Migration `0008` allows both pair members to update shared business fields while column-level grants protect `pair_id` and `created_by` from client changes.
 
-## Planned sync
-1. Write to local Room with pending_sync state.
-2. Enqueue WorkManager sync.
-3. Upsert server record with stable UUID.
-4. Reconcile server updates using updated_at / created_at.
-5. Keep unsent operations on transient network failures; surface permanent validation/auth failures.
+## Planned sync architecture
 
-## Release security
-- No service-role key, database password, signing key, or JWT secret in source or APK.
-- Release signing key stored outside repository; CI secrets used only for signing.
-- Enable RLS on every user-data table; test cross-pair reads and writes.
-- Private bucket only; validate MIME type and size.
-- Provide account deletion, data export, privacy policy, and backup/restore procedure before public release.
+1. Persist domain entities and an outbox operation with stable IDs in Room.
+2. Enqueue WorkManager jobs for retryable synchronization.
+3. Upsert server records idempotently; avoid duplicate sends after uncertain network responses.
+4. Reconcile remote updates and local pending changes using explicit version/timestamp rules.
+5. Keep transient failures pending; surface permanent validation/auth failures without silently discarding user data.
+6. Mark each record as local-only, pending, synced or failed in the UI.
 
-## Current implementation boundary
-The current 0.5.0 APK is a local-first MVP. Account registration/login, invite creation/acceptance, chat send/load, memories, tasks, shopping, mood and wishes are wired to Supabase when configured. Chat and list refresh is manual; failed sends fall back to local storage without automatic retry. Mood history is shared when configured. Local records and auth tokens are encrypted at rest; export and local erase controls are available. The SQL migrations are not deployed to a live project. Realtime, robust offline queue, photo upload, realtime, robust offline retry, relationship games, push notifications, and production QA remain implementation work.
+## Release security and operational gates
+
+- Never embed a Supabase service-role key, database password, signing key or JWT secret in source or APK. The Android app uses only a publishable/anon key.
+- Apply migrations `0001`–`0008` to a staging project and run `supabase/verification/verify_backend.sql`.
+- Run authorization tests with two members of one pair and a third unrelated account. Verify table CRUD, invite expiry/reuse/concurrency and private Storage isolation.
+- Implement account deletion and define shared-pair data retention semantics.
+- Clearly distinguish local export from full account export; add privacy policy and backup/restore guidance.
+- Add unit, repository, migration and UI tests. CI currently builds a debug APK; a successful build is not a substitute for these tests.
+- Complete real-device QA and verify release signing/artifact provenance before public distribution.
