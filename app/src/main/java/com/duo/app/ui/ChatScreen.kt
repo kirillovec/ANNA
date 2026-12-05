@@ -1,5 +1,13 @@
 package com.duo.app.ui
 
+import java.io.IOException
+import java.util.UUID
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -11,11 +19,21 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.duo.app.data.DuoAnswer
 import com.duo.app.data.DuoMessage
+import com.duo.app.data.DuoMemory
+import com.duo.app.data.DuoMood
+import com.duo.app.data.DuoShoppingItem
+import com.duo.app.data.DuoTask
+import com.duo.app.data.DuoWish
 import com.duo.app.data.LocalStore
 import com.duo.app.data.SupabaseClient
 import kotlinx.coroutines.launch
@@ -70,8 +88,7 @@ internal fun ChatScreen(store: LocalStore) {
                 Text(
                     if (pairId.isBlank()) "Локальный черновик — сообщения пока не отправляются второму человеку."
                     else "Общий чат пары. Обновляйте список, чтобы получить новые сообщения.",
-                    color = muted,
-                    fontSize = 12.sp
+                    color = muted, fontSize = 12.sp
                 )
             }
             if (pairId.isNotBlank()) {
@@ -88,93 +105,81 @@ internal fun ChatScreen(store: LocalStore) {
                 ) { Icon(Icons.Rounded.Refresh, contentDescription = "Обновить чат") }
             }
         }
-        if (syncStatus.isNotBlank()) {
-            Text(syncStatus, color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-        }
-        Spacer(Modifier.height(10.dp))
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            reverseLayout = true
-        ) {
-            if (remoteMessages.isNotEmpty()) {
-                itemsIndexed(remoteMessages.asReversed()) { _, msg ->
-                    val mine = msg.senderId == userId
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (mine) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                            else MaterialTheme.colorScheme.surface
-                        ),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth()
+        if (syncStatus.isNotBlank()) Text(syncStatus, color = muted, fontSize = 11.sp)
+        Spacer(Modifier.height(12.dp))
+        if (remoteMessages.isEmpty() && localMessages.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text("Здесь начнётся ваша переписка.", color = muted)
+            }
+        } else {
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                itemsIndexed(remoteMessages) { _, message ->
+                    val mine = message.senderId == userId
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
                     ) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(msg.body)
-                            Text(msg.createdAt, color = muted, fontSize = 10.sp)
+                        Surface(
+                            color = if (mine) panel else Color(0xFF302A3A),
+                            shape = RoundedCornerShape(18.dp)
+                        ) {
+                            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                Text(message.body)
+                                Text(if (mine) "Вы" else "Второй участник", color = muted, fontSize = 9.sp)
+                            }
                         }
                     }
                 }
-            } else {
-                itemsIndexed(localMessages.asReversed()) { index, body ->
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(body, modifier = Modifier.weight(1f))
-                            IconButton(onClick = {
-                                localMessages = localMessages.filterIndexed { i, _ -> i != (localMessages.size - 1 - index) }
-                                store.write("messages", localMessages)
-                            }) {
-                                Icon(Icons.Rounded.Delete, contentDescription = "Удалить")
+                itemsIndexed(localMessages) { _, message ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        Surface(color = panel, shape = RoundedCornerShape(18.dp)) {
+                            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                Text(message)
+                                Text("Сохранено на этом устройстве", color = muted, fontSize = 9.sp)
                             }
                         }
                     }
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
-                value = draft,
-                onValueChange = { draft = it },
-                modifier = Modifier.weight(1f),
-                placeholder = { Text("Сообщение") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send)
+                value = draft, onValueChange = { draft = it.take(1000) },
+                modifier = Modifier.weight(1f), placeholder = { Text("Сообщение…") },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                shape = RoundedCornerShape(18.dp)
             )
-            Spacer(Modifier.width(8.dp))
             IconButton(
                 onClick = {
-                    val text = draft.trim()
-                    if (text.isEmpty()) return@IconButton
-                    scope.launch {
-                        if (pairId.isNotBlank()) {
-                            runCatching {
-                                val token = activeToken()
-                                SupabaseClient.sendMessage(pairId, userId, text, token)
-                                draft = ""
-                                refreshMessages()
-                            }.onFailure {
-                                syncStatus = it.message ?: "Не удалось отправить"
-                                store.add("messages", text)
-                                localMessages = store.read("messages")
-                                draft = ""
+                    val value = draft.trim()
+                    if (value.isNotEmpty()) {
+                        if (pairId.isNotBlank() && userId.isNotBlank() && store.readText("supabase_access_token").isNotBlank()) {
+                            scope.launch {
+                                loading = true
+                                try {
+                                    val sent = SupabaseClient.sendMessage(pairId, userId, value, activeToken())
+                                    remoteMessages = (remoteMessages + sent).distinctBy { it.id }.sortedBy { it.createdAt }
+                                    draft = ""
+                                    syncStatus = "Сообщение отправлено"
+                                } catch (error: Exception) {
+                                    localMessages = localMessages + value
+                                    store.write("messages", localMessages)
+                                    draft = ""
+                                    syncStatus = "Нет связи с сервером. Сообщение сохранено локально."
+                                } finally { loading = false }
                             }
                         } else {
-                            store.add("messages", text)
-                            localMessages = store.read("messages")
+                            localMessages = localMessages + value
+                            store.write("messages", localMessages)
                             draft = ""
                         }
                     }
-                }
-            ) {
-                Icon(Icons.Rounded.Send, contentDescription = "Отправить")
-            }
+                },
+                enabled = draft.isNotBlank() && !loading
+            ) { Icon(Icons.Rounded.Send, contentDescription = "Отправить сообщение") }
         }
     }
 }
