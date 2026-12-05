@@ -24,6 +24,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.duo.app.data.DuoAuthSession
+import com.duo.app.data.LocalStore
 import com.duo.app.data.SupabaseClient
 import kotlinx.coroutines.launch
 import com.google.zxing.BarcodeFormat
@@ -217,7 +218,6 @@ internal fun PairingScreen(store: LocalStore, onBack: () -> Unit) {
                             try {
                                 if (accessToken.isNotBlank()) SupabaseClient.signOut(accessToken)
                             } catch (_: Exception) {
-                                // Local credentials are still cleared if the network is unavailable.
                             } finally {
                                 store.writeText("supabase_access_token", "")
                                 store.writeText("supabase_refresh_token", "")
