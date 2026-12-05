@@ -49,9 +49,6 @@ private enum class Tab(val title: String) {
     PLANS("Наша жизнь"), CLOSER("Ближе")
 }
 
-private val panel = Color(0xFF211C2B)
-private val muted = Color(0xFFAAA3B7)
-
 @Composable
 fun DuoApp() {
     var selected by remember { mutableStateOf(Tab.HOME) }
