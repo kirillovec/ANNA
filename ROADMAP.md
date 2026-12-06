@@ -15,7 +15,8 @@ Current version: **0.7.0 release candidate** (not release-ready; see [release au
 | Account deletion + partner retention | DB migrations and SQL fixture test done; Edge Function deployment/E2E pending |
 | Room + SQLCipher outbox | Implemented for supported JSON writes |
 | WorkManager retries | Implemented; device validation pending |
-| Offline media/delete/cache/conflict handling | Not implemented |
+| Offline photo upload | Implemented; device validation pending |
+| Offline delete/cache/conflict handling | Not implemented |
 | Realtime / push | Not implemented |
 | Public legal pages | Drafts ready; operator/legal fields and Pages deployment pending |
 | Signed APK/AAB | Workflow ready; signing secrets and release run pending |
@@ -46,7 +47,8 @@ Current version: **0.7.0 release candidate** (not release-ready; see [release au
 - [ ] Test RLS and private Storage with two paired accounts and a third unrelated account.
 - [ ] Validate invite expiry, reuse, concurrent acceptance and full-pair rejection.
 - [ ] Test cloud export with large data, missing photos and complete ZIP integrity.
-- [ ] Add offline photo upload/delete, cached reads and simultaneous-edit conflict resolution before claiming full offline sync.
+- [x] Add encrypted offline photo upload queue with idempotent Storage upsert.
+- [ ] Add delete operations, cached reads and simultaneous-edit conflict resolution before claiming full offline sync.
 - [ ] Add repository, auth/pairing, migration and Compose UI tests.
 - [ ] Complete legal operator/contact, age group, retention, subprocessors and processing-time fields.
 - [ ] Publish public privacy/deletion pages and verify HTTPS.
