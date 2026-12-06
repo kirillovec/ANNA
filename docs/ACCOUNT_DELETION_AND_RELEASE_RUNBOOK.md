@@ -22,6 +22,8 @@ Confirm migrations 0001–0013 are recorded as applied. Never put a service-role
 
 ## 2. Deploy the deletion Edge Function
 
+The function is currently deployed to the user-confirmed test project `zjqtwpjzooczxlddtati` (London region), version 1, with JWT verification enabled. The deployed source matches `supabase/functions/delete-account/index.ts` on the release branch. For another environment, deploy with:
+
 ```bash
 supabase functions deploy delete-account
 ```
@@ -45,7 +47,7 @@ Create accounts A and B, pair them, and create records and photos from both acco
 - Try calling the Edge Function without a JWT and with an expired JWT: both must be rejected.
 - Verify that a user cannot invoke the service-role RPC or read/write the cleanup queue directly.
 
-Also test an account with no pair and a pair with only one member. The repository SQL verification includes a transaction-wrapped fixture test for both partner-retention and final-member deletion; this is not a substitute for full Edge Function + Storage staging tests.
+Also test an account with no pair and a pair with only one member. The rollback-only SQL fixture was run successfully against the test project after deployment; the project remained empty afterward. Full HTTP invocation, real Auth account creation/deletion, and Storage upload/removal tests have not yet been performed because this session has no authenticated function-invocation or Auth-admin/Storage test interface. The SQL fixture is not a substitute for those end-to-end checks.
 
 ## 4. Publish the external deletion page
 
