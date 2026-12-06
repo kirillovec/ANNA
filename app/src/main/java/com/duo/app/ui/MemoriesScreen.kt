@@ -1,6 +1,7 @@
 package com.duo.app.ui
 
 import java.io.IOException
+import java.io.ByteArrayOutputStream
 import java.util.UUID
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -90,8 +91,22 @@ internal fun MemoriesScreen(store: LocalStore) {
                 loading = true
                 try {
                     if (pairId.isBlank() || userId.isBlank()) throw IOException("Сначала подключите второго участника.")
-                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        ?: throw IOException("Не удалось прочитать выбранное фото.")
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                        ByteArrayOutputStream().use { output ->
+                            val buffer = ByteArray(16 * 1024)
+                            var total = 0
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                if (total > 20 * 1024 * 1024) {
+                                    throw IOException("Фото больше 20 МБ.")
+                                }
+                                output.write(buffer, 0, count)
+                            }
+                            output.toByteArray()
+                        }
+                    } ?: throw IOException("Не удалось прочитать выбранное фото.")
                     val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
                     val extension = when (mime) {
                         "image/png" -> "png"
