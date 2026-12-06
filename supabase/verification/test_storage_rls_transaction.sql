@@ -37,7 +37,7 @@ begin
   );
 
   begin
-    insert into storage.objects(bucket_id,name,owner,owner_id,metadata,path_tokens)
+    insert into storage.objects(bucket_id,name,owner,owner_id,metadata)
     values (
       'duo-private',
       '44444444-4444-4444-8444-444444444444/22222222-2222-4222-8222-222222222222/spoof.jpg',
@@ -72,7 +72,7 @@ begin
   end if;
 
   begin
-    insert into storage.objects(bucket_id,name,owner,owner_id,metadata,path_tokens)
+    insert into storage.objects(bucket_id,name,owner,owner_id,metadata)
     values (
       'duo-private',
       '44444444-4444-4444-8444-444444444444/33333333-3333-4333-8333-333333333333/outsider.jpg',
