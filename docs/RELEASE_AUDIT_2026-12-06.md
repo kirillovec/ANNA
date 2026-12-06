@@ -26,6 +26,8 @@ Reason: Google Play requires new apps and app updates submitted from 2026-08-31 
 
 ## Release blockers — do not publish until closed
 
+A draft [Google Play Data Safety worksheet](PLAY_DATA_SAFETY_WORKSHEET.md) has been added from the current client behavior. It is not a final Play Console declaration; it must be reconciled with the production backend, dependency scan, and implemented deletion/export behavior.
+
 ### P0 — account and data lifecycle
 - [ ] Implement authenticated cloud-account deletion, including all user-associated data and a documented shared-pair retention rule.
 - [ ] Provide an in-app account deletion request path and an externally accessible web deletion request resource.
