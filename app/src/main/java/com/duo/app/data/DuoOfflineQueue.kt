@@ -236,7 +236,7 @@ object DuoOfflineQueue {
                 .asSequence()
                 .filter { it.startsWith("/rest/v1/$table?") }
                 .mapNotNull { path ->
-                    Regex("[?&]id=eq.([^&]+)").find(path)?.groupValues?.getOrNull(1)
+                    Regex("[?&]id=eq\\.([^&]+)").find(path)?.groupValues?.getOrNull(1)
                 }
                 .toSet()
         }
