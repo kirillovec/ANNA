@@ -7,6 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -15,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.duo.app.data.DuoAuthSession
 import com.duo.app.data.LocalStore
+import com.duo.app.data.DuoOutboxDatabase
 import com.duo.app.data.SupabaseClient
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -26,8 +28,18 @@ internal fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
     var status by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var exportJson by remember { mutableStateOf("") }
+    var pendingOperations by remember { mutableIntStateOf(0) }
+    var failedOperations by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        runCatching {
+            val dao = DuoOutboxDatabase.get(context).outbox()
+            pendingOperations = dao.pendingCount()
+            failedOperations = dao.failedCount()
+        }
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -76,9 +88,10 @@ internal fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
         )
         SectionCard(
             "Синхронизация",
-            "Облачные функции требуют действующей сессии и подключения Supabase. Экспорт ниже включает записи пары и фотографии из закрытого хранилища.",
+            "Облачные функции требуют действующей сессии и подключения Supabase. При временной потере сети изменения сохраняются в зашифрованной очереди Room и повторяются через WorkManager.",
             Icons.Rounded.Cloud
         )
+        Text("Ожидают отправки: $pendingOperations · Требуют внимания: $failedOperations", color = muted, fontSize = 12.sp)
         Button(
             onClick = {
                 scope.launch {
