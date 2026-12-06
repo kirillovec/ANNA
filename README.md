@@ -3,7 +3,7 @@
 A private, Android-first shared space for two people. Built with Kotlin and Jetpack Compose, with a dark premium visual direction.
 
 **License:** [MIT](LICENSE)  
-**Current version:** 0.6.0  
+**Current version:** 0.7.0 (release candidate; not yet approved for public release)  
 **Roadmap:** [ROADMAP.md](ROADMAP.md)  
 **Release checklist:** [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md)
 
