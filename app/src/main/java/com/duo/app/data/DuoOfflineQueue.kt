@@ -91,6 +91,9 @@ interface DuoOutboxDao {
     @Query("SELECT COUNT(*) FROM duo_outbox WHERE isPermanentFailure = 1")
     suspend fun failedCount(): Int
 
+    @Query("SELECT path FROM duo_outbox WHERE ownerUserId = :ownerUserId AND operationType = 'delete' AND isPermanentFailure = 0")
+    suspend fun pendingDeletePaths(ownerUserId: String): List<String>
+
     @Query("SELECT COUNT(*) FROM duo_outbox")
     suspend fun totalCount(): Int
 
@@ -222,6 +225,20 @@ object DuoOfflineQueue {
             val ownerUserId = LocalStore(appContext).readText("supabase_user_id")
             if (ownerUserId.isBlank()) return@withContext null
             DuoOutboxDatabase.get(appContext).cache().get(cacheKey, ownerUserId, pairId)
+        }
+
+    suspend fun pendingDeleteIds(context: Context, table: String): Set<String> =
+        withContext(Dispatchers.IO) {
+            val appContext = context.applicationContext
+            val ownerUserId = LocalStore(appContext).readText("supabase_user_id")
+            if (ownerUserId.isBlank()) return@withContext emptySet()
+            DuoOutboxDatabase.get(appContext).outbox().pendingDeletePaths(ownerUserId)
+                .asSequence()
+                .filter { it.startsWith("/rest/v1/$table?") }
+                .mapNotNull { path ->
+                    Regex("[?&]id=eq.([^&]+)").find(path)?.groupValues?.getOrNull(1)
+                }
+                .toSet()
         }
 
     suspend fun clearCache(context: Context) {
