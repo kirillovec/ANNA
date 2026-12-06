@@ -3,6 +3,7 @@
 do $$
 declare
   table_name text;
+  policy_name text;
   required_tables text[] := array[
     'duo_pairs',
     'duo_pair_members',
@@ -30,6 +31,14 @@ begin
     ) then
       raise exception 'Row Level Security is not enabled on public.%', table_name;
     end if;
+    if not exists (
+      select 1 from pg_policies
+      where schemaname = 'public'
+        and tablename = table_name
+        and cmd in ('SELECT', 'ALL')
+    ) then
+      raise exception 'No SELECT/ALL RLS policy found on public.%', table_name;
+    end if;
   end loop;
 
   if not has_function_privilege('authenticated', 'public.duo_create_pair_invite()', 'EXECUTE') then
@@ -54,6 +63,29 @@ begin
   ) then
     raise exception 'Private Storage bucket duo-private is missing or public';
   end if;
+
+  if not (
+    select c.relrowsecurity
+    from pg_class c
+    where c.oid = to_regclass('storage.objects')
+  ) then
+    raise exception 'Row Level Security is not enabled on storage.objects';
+  end if;
+
+  foreach policy_name in array array[
+    'pair members read private media',
+    'pair members upload own folder',
+    'owners delete own media'
+  ] loop
+    if not exists (
+      select 1 from pg_policies
+      where schemaname = 'storage'
+        and tablename = 'objects'
+        and policyname = policy_name
+    ) then
+      raise exception 'Missing Storage RLS policy: %', policy_name;
+    end if;
+  end loop;
 
   if has_column_privilege('authenticated', 'public.duo_tasks', 'created_by', 'UPDATE')
      or has_column_privilege('authenticated', 'public.duo_tasks', 'pair_id', 'UPDATE')
