@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
@@ -179,7 +180,27 @@ object SupabaseClient {
             try {
                 val status = connection.responseCode
                 if (status !in 200..299) throw IOException("Не удалось загрузить фото: HTTP $status")
-                connection.inputStream.use { it.readBytes() }
+                val maxPhotoBytes = 25L * 1024L * 1024L
+                val declaredLength = connection.getHeaderFieldLong("Content-Length", -1L)
+                if (declaredLength > maxPhotoBytes) {
+                    throw IOException("Фото превышает допустимый размер 25 МБ для экспорта.")
+                }
+                connection.inputStream.use { input ->
+                    ByteArrayOutputStream().use { output ->
+                        val buffer = ByteArray(16 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            if (total > maxPhotoBytes) {
+                                throw IOException("Фото превышает допустимый размер 25 МБ для экспорта.")
+                            }
+                            output.write(buffer, 0, count)
+                        }
+                        output.toByteArray()
+                    }
+                }
             } finally { connection.disconnect() }
         }
 
