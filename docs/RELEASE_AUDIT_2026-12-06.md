@@ -8,8 +8,8 @@ Scope: release-candidate code, connected Supabase schema checks, and CI evidence
 - Supabase Edge Function CI on `0942a41` completed successfully with `deno check`.
 - Pure input-validation unit tests cover invite-code format, amount parsing/rounding/overflow, strict calendar dates, and Stockholm daylight-saving gaps/overlaps.
 - Local preferences use AndroidX EncryptedSharedPreferences backed by Android Keystore. The Room outbox uses SQLCipher and WorkManager.
-- The connected Supabase project is active in region `eu-west-2` (London, UK). Migrations `0001`–`0012` have been applied. All 12 app tables have RLS enabled; the app tables currently contain zero rows.
-- `supabase/verification/verify_backend.sql` passed after migration `0012`. It checks RLS, table and column privileges, RPC grants, private Storage bucket policies, and the service-role-only durable cleanup queue.
+- The connected Supabase project is active in region `eu-west-2` (London, UK). Migrations `0001`–`0013` have been applied. All 12 app tables have RLS enabled; the app tables currently contain zero rows.
+- `supabase/verification/verify_backend.sql` passed after migration `0013`. It checks RLS, table and column privileges, RPC grants, private Storage bucket policies, and the service-role-only durable cleanup queue, including owner-scoped Storage UPDATE for photo upserts.
 - A transaction-wrapped SQL fixture test passed for both deletion cases: one member leaves and shared records are retained/anonymized with the remaining member promoted to owner; final member leaves and pair records are deleted while a durable Storage-cleanup task is created. The fixture transaction was rolled back; no persistent test users or app records were created.
 - The SQL test initially exposed two PL/pgSQL name-resolution errors. Migrations `0011` and `0012` corrected them, and the fixture test then passed.
 - The deletion Edge Function now processes durable Storage-cleanup tasks after the database transaction, so a failed Storage deletion can be retried without losing the cleanup marker. It has **not** been deployed to the connected project.
