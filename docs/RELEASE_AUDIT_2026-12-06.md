@@ -18,6 +18,7 @@ Scope: static repository review of the current release-hardening branch. This do
 - Updated Android Gradle Plugin to 8.13.2 and Gradle CI/release tasks to 8.13.
 - Set `compileSdk` and `targetSdk` to 36.
 - Updated Android CI and signed-release workflow to install Android SDK platform 36.
+- Enabled Android 16 edge-to-edge system bars with contrast suitable for the app's dark theme; added safe-drawing insets to standalone pairing and settings screens.
 - Added unit-test execution to the signed-release workflow before producing APK/AAB.
 
 Reason: Google Play requires new apps and app updates submitted from 2026-08-31 to target Android 16 / API 36 or higher.
@@ -53,6 +54,7 @@ Reason: Google Play requires new apps and app updates submitted from 2026-08-31 
 - [ ] Complete accurate Data Safety and account/data deletion declarations.
 - [ ] Prepare store listing text, screenshots, icon, feature graphic, content rating, target audience, and testing tracks.
 - [ ] Run internal/closed testing and staged rollout after device QA.
+- [ ] Verify edge-to-edge status/navigation bar spacing and contrast on Android 15/16 devices, including gesture and three-button navigation.
 
 ## Current release decision
 
