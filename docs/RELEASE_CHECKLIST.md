@@ -34,8 +34,8 @@ Related issue: #1
 
 - [ ] `ANDROID_KEYSTORE_*` secrets configured
 - [ ] Manual dispatch of `release.yml` produces signed APK + AAB
-- [ ] `compileSdk` / `targetSdk` set to API 36 or higher for new Play submissions (2026-08-31 requirement)
-- [ ] versionCode / versionName bumped for the actual release candidate
+- [x] `compileSdk` / `targetSdk` set to API 36 or higher for new Play submissions (2026-08-31 requirement)
+- [x] versionCode / versionName bumped for the 0.7.0 release candidate
 - [ ] Public, non-editable Privacy Policy URL linked in app and Play Console
 - [ ] Data Safety and account/data deletion declarations completed accurately
 - [ ] In-app cloud-account deletion implemented and tested
