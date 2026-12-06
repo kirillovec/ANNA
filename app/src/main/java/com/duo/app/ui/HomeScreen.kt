@@ -62,7 +62,7 @@ internal fun HomeScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        if (pairConnected) "Приглашение принято. Следующий этап — синхронизация общих данных."
+                        if (pairExists) "Откройте подключение, чтобы создать приглашение или проверить статус пары."
                         else "Войдите или зарегистрируйтесь, чтобы создать приглашение для второго участника.",
                         color = Color(0xFFD0C9DC),
                         fontSize = 13.sp
