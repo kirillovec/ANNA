@@ -32,7 +32,7 @@ internal fun HomeScreen(
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "DUO",
+                    "ANNA",
                     color = MaterialTheme.colorScheme.primary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
