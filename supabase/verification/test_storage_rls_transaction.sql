@@ -92,9 +92,8 @@ begin
   get diagnostics affected = row_count;
   if affected <> 1 then raise exception 'owner cannot update own private media metadata'; end if;
 
-  delete from storage.objects where bucket_id='duo-private' and name=object_name;
-  get diagnostics affected = row_count;
-  if affected <> 1 then raise exception 'owner cannot delete own private media metadata'; end if;
+  -- Storage installs a protect_delete trigger that intentionally rejects direct
+  -- SQL deletes. Actual object deletion must go through the Storage HTTP API.
 end;
 $$;
 
