@@ -62,7 +62,6 @@ jobs:
           set -euo pipefail
           AVDMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name avdmanager | sort | tail -n 1)"
           printf 'no\n' | "$AVDMANAGER" create avd --force --name anna-ci --package "system-images;android-35;aosp_atd;x86_64" --device pixel_2
-          printf '\nhw.cpu.ncore=2\nhw.ramSize=4096\n' >> "$HOME/.android/avd/anna-ci.avd/config.ini"
           adb start-server
           "$ANDROID_HOME/emulator/emulator" -port 5554 -avd anna-ci -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel off -no-metrics > "$RUNNER_TEMP/emulator-console.log" 2>&1 &
           EMULATOR_PID=$!
