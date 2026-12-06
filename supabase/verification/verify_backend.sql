@@ -1,4 +1,4 @@
--- Run after applying migrations 0001 through 0010 in Supabase SQL Editor.
+-- Run after applying migrations 0001 through 0013 in Supabase SQL Editor.
 -- This is a read-only smoke check: it does not create test users or modify app data.
 do $$
 declare
@@ -133,7 +133,8 @@ begin
   foreach policy_name in array array[
     'pair members read private media',
     'pair members upload own folder',
-    'owners delete own media'
+    'owners delete own media',
+    'owners update own media'
   ] loop
     if not exists (
       select 1 from pg_policies
