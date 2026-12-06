@@ -36,7 +36,7 @@ data class DuoMessage(
     val createdAt: String
 )
 
-data class DuoMemory(val id: String, val title: String, val note: String, val mediaPath: String?, val createdAt: String)
+data class DuoMemory(val id: String, val title: String, val note: String, val mediaPath: String?, val createdAt: String)\ndata class DuoPhotoUploadResult(val path: String, val queued: Boolean)
 data class DuoTask(val id: String, val title: String, val details: String, val done: Boolean, val createdAt: String)
 data class DuoWish(val id: String, val title: String, val done: Boolean, val createdAt: String)
 data class DuoMood(val id: String, val userId: String, val mood: Int, val note: String, val createdAt: String)
@@ -139,32 +139,77 @@ object SupabaseClient {
         )
     }
 
-    suspend fun uploadMemoryPhoto(pairId: String, userId: String, fileName: String, mimeType: String, bytes: ByteArray, accessToken: String): String =
-        withContext(Dispatchers.IO) {
-            if (!isConfigured) throw IOException("Supabase не настроен.")
-            if (bytes.size > 20 * 1024 * 1024) throw IOException("Фото больше 20 МБ.")
-            val objectPath = "$pairId/$userId/$fileName"
-            val endpoint = BuildConfig.SUPABASE_URL.trimEnd('/') + "/storage/v1/object/duo-private/$objectPath"
-            val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 20_000
-                readTimeout = 30_000
-                doOutput = true
-                setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
-                setRequestProperty("Authorization", "Bearer $accessToken")
-                setRequestProperty("Content-Type", mimeType)
-                setRequestProperty("x-upsert", "false")
-            }
-            try {
-                connection.outputStream.use { it.write(bytes) }
-                val status = connection.responseCode
-                if (status !in 200..299) {
-                    val response = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                    throw IOException(runCatching { JSONObject(response).optString("message") }.getOrDefault("Ошибка загрузки фото: HTTP $status"))
-                }
-                objectPath
-            } finally { connection.disconnect() }
+    suspend fun uploadMemoryPhoto(
+        pairId: String,
+        userId: String,
+        fileName: String,
+        mimeType: String,
+        bytes: ByteArray,
+        accessToken: String
+    ): DuoPhotoUploadResult {
+        if (!isConfigured) throw IOException("Supabase не настроен.")
+        if (bytes.size > 20 * 1024 * 1024) throw IOException("Фото больше 20 МБ.")
+        val objectPath = "$pairId/$userId/$fileName"
+        return try {
+            uploadPhotoObject(objectPath, mimeType, bytes, accessToken, upsert = false)
+            DuoPhotoUploadResult(objectPath, queued = false)
+        } catch (error: IOException) {
+            val retryable = error !is DuoHttpException ||
+                error.statusCode == 401 || error.statusCode == 429 || error.statusCode >= 500
+            val queued = retryable && runCatching {
+                DuoOfflineQueue.enqueuePhoto(
+                    com.duo.app.DuoApplication.appContext,
+                    objectPath,
+                    mimeType,
+                    bytes
+                )
+            }.getOrDefault(false)
+            if (queued) DuoPhotoUploadResult(objectPath, queued = true) else throw error
         }
+    }
+
+    internal suspend fun replayQueuedPhotoUpload(
+        objectPath: String,
+        mimeType: String,
+        bytes: ByteArray,
+        accessToken: String
+    ) {
+        uploadPhotoObject(objectPath, mimeType, bytes, accessToken, upsert = true)
+    }
+
+    private suspend fun uploadPhotoObject(
+        objectPath: String,
+        mimeType: String,
+        bytes: ByteArray,
+        accessToken: String,
+        upsert: Boolean
+    ) = withContext(Dispatchers.IO) {
+        val endpoint = BuildConfig.SUPABASE_URL.trimEnd('/') +
+            "/storage/v1/object/duo-private/$objectPath"
+        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 20_000
+            readTimeout = 30_000
+            doOutput = true
+            setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+            setRequestProperty("Authorization", "Bearer $accessToken")
+            setRequestProperty("Content-Type", mimeType)
+            setRequestProperty("x-upsert", upsert.toString())
+        }
+        try {
+            connection.outputStream.use { it.write(bytes) }
+            val status = connection.responseCode
+            if (status !in 200..299) {
+                val response = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val message = runCatching {
+                    JSONObject(response).optString("message").ifBlank { "Ошибка загрузки фото: HTTP $status" }
+                }.getOrDefault("Ошибка загрузки фото: HTTP $status")
+                throw DuoHttpException(status, message)
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
 
     suspend fun downloadMemoryPhoto(objectPath: String, accessToken: String): ByteArray =
         withContext(Dispatchers.IO) {
