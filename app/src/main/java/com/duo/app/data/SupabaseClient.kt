@@ -729,11 +729,13 @@ object SupabaseClient {
                 )
             }.getOrNull() ?: throw error
         } catch (error: IOException) {
-            DuoOfflineQueue.readCachedResponse(
-                com.duo.app.DuoApplication.appContext,
-                cacheKey,
-                pairId
-            ) ?: throw error
+            runCatching {
+                DuoOfflineQueue.readCachedResponse(
+                    com.duo.app.DuoApplication.appContext,
+                    cacheKey,
+                    pairId
+                )
+            }.getOrNull() ?: throw error
         }
     }
 
