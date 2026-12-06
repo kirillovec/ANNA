@@ -9,6 +9,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.Entity
 import androidx.room.Insert
+import androidx.room.Index
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
@@ -49,7 +50,7 @@ data class PendingDuoOperation(
     val mimeType: String? = null
 )
 
-@Entity(tableName = "duo_cache")
+@Entity(tableName = "duo_cache", indices = [Index(value = ["ownerUserId", "pairId"])])
 data class CachedDuoResponse(
     @PrimaryKey val cacheKey: String,
     val ownerUserId: String,
@@ -103,9 +104,10 @@ interface DuoOutboxDao {
     suspend fun clearAll()
 }
 
-@Database(entities = [PendingDuoOperation::class], version = 2, exportSchema = false)
+@Database(entities = [PendingDuoOperation::class, CachedDuoResponse::class], version = 3, exportSchema = false)
 abstract class DuoOutboxDatabase : RoomDatabase() {
     abstract fun outbox(): DuoOutboxDao
+    abstract fun cache(): DuoCacheDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
