@@ -85,28 +85,37 @@ Deno.serve(async (request: Request) => {
   if (userError || !userData.user) return json(401, { error: "Session is invalid or expired" });
   const userId = userData.user.id;
 
-  // Pair photos are shared content. Preserve every photo while another
-  // member remains; remove the entire pair folder only when this is the last
-  // member. If cleanup fails, account and membership remain intact for retry.
-  const { data: memberships, error: membershipError } = await admin
-    .from("duo_pair_members")
-    .select("pair_id")
-    .eq("user_id", userId);
-  if (membershipError) return json(500, { error: "Could not inspect pair membership" });
+  // Prepare shared records atomically. The RPC promotes a remaining member
+  // to owner and creates a durable Storage-cleanup task when the final member
+  // leaves. This is safe if both partners request deletion concurrently.
+  const { error: prepareError } = await admin.rpc("duo_prepare_account_deletion", {
+    target_user: userId,
+  });
+  if (prepareError) {
+    return json(500, { error: "Could not prepare account data for deletion", retryable: true });
+  }
+
+  // Storage is a separate service, so cleanup is driven by a durable database
+  // task. If deletion fails, the task remains and this authenticated request
+  // can be retried even though pair membership was already removed.
+  const { data: cleanupTasks, error: cleanupLookupError } = await admin
+    .from("duo_storage_cleanup")
+    .select("id, pair_id")
+    .eq("requested_user_id", userId);
+  if (cleanupLookupError) {
+    return json(500, { error: "Could not inspect pending private-media cleanup", retryable: true });
+  }
 
   try {
-    for (const membership of memberships ?? []) {
-      const pairId = membership.pair_id as string;
-      const { data: others, error: othersError } = await admin
-        .from("duo_pair_members")
-        .select("user_id")
-        .eq("pair_id", pairId)
-        .neq("user_id", userId)
-        .limit(1);
-      if (othersError) throw new Error("Could not inspect remaining pair members");
-
-      if (!others?.length) {
-        await removeObjects(admin.storage.from("duo-private"), pairId);
+    for (const task of cleanupTasks ?? []) {
+      const pairId = task.pair_id as string;
+      await removeObjects(admin.storage.from("duo-private"), pairId);
+      const { error: taskDeleteError } = await admin
+        .from("duo_storage_cleanup")
+        .delete()
+        .eq("id", task.id);
+      if (taskDeleteError) {
+        throw new Error("Private-media cleanup completed but its retry marker could not be removed");
       }
     }
   } catch (error) {
@@ -114,13 +123,6 @@ Deno.serve(async (request: Request) => {
       error: error instanceof Error ? error.message : "Could not remove private media",
       retryable: true,
     });
-  }
-
-  const { error: prepareError } = await admin.rpc("duo_prepare_account_deletion", {
-    target_user: userId,
-  });
-  if (prepareError) {
-    return json(500, { error: "Could not prepare account data for deletion", retryable: true });
   }
 
   const { error: deleteError } = await admin.auth.admin.deleteUser(userId);
