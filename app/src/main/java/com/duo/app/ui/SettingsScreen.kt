@@ -1,6 +1,7 @@
 package com.duo.app.ui
 
-import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -12,12 +13,54 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.duo.app.data.DuoAuthSession
 import com.duo.app.data.LocalStore
+import com.duo.app.data.SupabaseClient
+import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 @Composable
 internal fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
-    var confirmDelete by remember { mutableStateOf(false) }
+    var confirmDeleteLocal by remember { mutableStateOf(false) }
+    var confirmDeleteCloud by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    var exportJson by remember { mutableStateOf("") }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) {
+            status = "Экспорт отменён."
+        } else {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
+                    it.write(exportJson)
+                } ?: error("Не удалось открыть файл для записи")
+            }.onSuccess {
+                status = "Облачная резервная копия сохранена."
+            }.onFailure {
+                status = it.message ?: "Не удалось сохранить файл."
+            }
+        }
+    }
+
+    suspend fun freshAccessToken(): String {
+        val current = store.readText("supabase_access_token")
+        val refresh = store.readText("supabase_refresh_token")
+        if (refresh.isBlank()) return current.takeIf { it.isNotBlank() }
+            ?: error("Сначала войдите в аккаунт в разделе подключения пары.")
+        val session: DuoAuthSession = SupabaseClient.refreshSession(refresh)
+        val token = session.accessToken?.takeIf { it.isNotBlank() }
+            ?: current.takeIf { it.isNotBlank() }
+            ?: error("Сессия истекла. Войдите снова.")
+        store.writeText("supabase_access_token", token)
+        session.refreshToken?.let { store.writeText("supabase_refresh_token", it) }
+        return token
+    }
+
     Column(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -33,26 +76,64 @@ internal fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
         )
         SectionCard(
             "Синхронизация",
-            "При настроенном Supabase доступны аккаунт, приглашения, чат, воспоминания, фото в закрытом хранилище, задачи, покупки, календарь, расходы и ответы. Без подключения сервера данные остаются на этом устройстве.",
-            Icons.Rounded.CloudOff
+            "Облачные функции требуют действующей сессии и подключения Supabase. Экспорт ниже включает записи пары и фотографии из закрытого хранилища.",
+            Icons.Rounded.Cloud
         )
+        Button(
+            onClick = {
+                scope.launch {
+                    loading = true
+                    status = "Подготавливаем облачный архив…"
+                    try {
+                        val pairId = store.readText("supabase_pair_id")
+                            .takeIf { it.isNotBlank() }
+                            ?: error("Аккаунт ещё не подключён к паре.")
+                        val token = freshAccessToken()
+                        exportJson = SupabaseClient.exportCloudData(pairId, token).toString(2)
+                        exportLauncher.launch("anna-duo-cloud-export-${LocalDate.now()}.json")
+                        status = "Выберите место сохранения резервной копии."
+                    } catch (error: Exception) {
+                        status = error.message ?: "Не удалось экспортировать облачные данные."
+                    } finally {
+                        loading = false
+                    }
+                }
+            },
+            enabled = !loading && SupabaseClient.isConfigured,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Rounded.CloudDownload, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(if (loading) "Подождите…" else "Экспортировать все облачные данные")
+        }
         OutlinedButton(
             onClick = {
-                val share = Intent(Intent.ACTION_SEND).apply {
+                val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                     type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, "Резервная копия DUO")
-                    putExtra(Intent.EXTRA_TEXT, store.exportData())
+                    putExtra(android.content.Intent.EXTRA_SUBJECT, "Локальная резервная копия DUO")
+                    putExtra(android.content.Intent.EXTRA_TEXT, store.exportData())
                 }
-                context.startActivity(Intent.createChooser(share, "Экспорт данных DUO"))
+                context.startActivity(android.content.Intent.createChooser(share, "Экспорт локальных данных"))
             },
             modifier = Modifier.fillMaxWidth()
         ) {
             Icon(Icons.Rounded.IosShare, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            Text("Экспортировать локальные данные")
+            Text("Экспортировать только локальные данные")
         }
         OutlinedButton(
-            onClick = { confirmDelete = true },
+            onClick = { confirmDeleteCloud = true },
+            enabled = !loading && SupabaseClient.isConfigured &&
+                store.readText("supabase_access_token").isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+        ) {
+            Icon(Icons.Rounded.PersonRemove, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Удалить облачный аккаунт")
+        }
+        OutlinedButton(
+            onClick = { confirmDeleteLocal = true },
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
         ) {
@@ -61,24 +142,68 @@ internal fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
             Text("Удалить локальные данные")
         }
         Text(
-            "Экспорт создаёт текстовую резервную копию. Храните её в безопасном месте: в ней могут быть личные сообщения и заметки.",
+            "Облачный экспорт содержит сообщения, воспоминания, задачи, покупки, события, расходы, настроение, желания, ответы и доступные фотографии. Архив может содержать личную информацию — храните его безопасно.",
             color = muted, fontSize = 12.sp
         )
+        if (status.isNotBlank()) {
+            Text(status, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
+        }
     }
-    if (confirmDelete) {
+
+    if (confirmDeleteCloud) {
         AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("Удалить все данные DUO?") },
-            text = { Text("Будут удалены локальные сообщения, воспоминания, задачи, покупки, события, расходы, настроение, желания, ответы и сохранённые токены входа. Это действие нельзя отменить.") },
+            onDismissRequest = { if (!loading) confirmDeleteCloud = false },
+            title = { Text("Удалить облачный аккаунт?") },
+            text = {
+                Text(
+                    "Это действие необратимо. Ваш аккаунт и персональные данные будут удалены. " +
+                        "Если второй участник остаётся в паре, общее пространство, сообщения, фото и записи сохранятся для него, " +
+                        "а сведения об авторстве вашего аккаунта будут обезличены. Если вы последний участник, общее пространство и его данные будут удалены. " +
+                        "Сначала экспортируйте нужные данные."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !loading,
+                    onClick = {
+                        scope.launch {
+                            loading = true
+                            status = "Удаляем аккаунт и связанные данные…"
+                            try {
+                                val token = freshAccessToken()
+                                SupabaseClient.deleteCloudAccount(token)
+                                store.clearAll()
+                                confirmDeleteCloud = false
+                                onBack()
+                            } catch (error: Exception) {
+                                status = error.message ?: "Не удалось удалить облачный аккаунт."
+                            } finally {
+                                loading = false
+                            }
+                        }
+                    }
+                ) { Text(if (loading) "Удаляем…" else "Удалить аккаунт", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteCloud = false }, enabled = !loading) { Text("Отмена") }
+            }
+        )
+    }
+
+    if (confirmDeleteLocal) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteLocal = false },
+            title = { Text("Удалить локальные данные DUO?") },
+            text = { Text("Будут удалены локальные сообщения, воспоминания, задачи, покупки, события, расходы, настроение, желания, ответы и сохранённые токены входа. Облачные данные на сервере не удаляются.") },
             confirmButton = {
                 TextButton(onClick = {
                     store.clearAll()
-                    confirmDelete = false
+                    confirmDeleteLocal = false
                     onBack()
                 }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text("Отмена") }
+                TextButton(onClick = { confirmDeleteLocal = false }) { Text("Отмена") }
             }
         )
     }
