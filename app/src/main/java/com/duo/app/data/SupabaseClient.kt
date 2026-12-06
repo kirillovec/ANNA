@@ -1,7 +1,9 @@
 package com.duo.app.data
 
 import com.duo.app.BuildConfig
-import android.util.Base64
+import java.io.OutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -422,67 +424,90 @@ object SupabaseClient {
         )
     }
 
-    suspend fun exportCloudData(pairId: String, accessToken: String): JSONObject {
-        val safePairId = URLEncoder.encode(pairId, "UTF-8")
-        val tableNames = listOf(
-            "duo_messages", "duo_memories", "duo_tasks", "duo_events",
-            "duo_shopping_items", "duo_expenses", "duo_moods", "duo_wishes", "duo_answers"
-        )
-        val exportedAt = java.time.Instant.now().toString()
-        val data = JSONObject()
-        val allMemories = JSONArray()
-
-        for (table in tableNames) {
-            val combined = JSONArray()
-            var offset = 0
-            while (true) {
-                val page = JSONArray(
-                    getRequest(
-                        "/rest/v1/$table?select=*&pair_id=eq.$safePairId&limit=1000&offset=$offset",
-                        accessToken
-                    )
-                )
-                for (index in 0 until page.length()) {
-                    val row = page.getJSONObject(index)
-                    combined.put(row)
-                    if (table == "duo_memories") allMemories.put(row)
-                }
-                if (page.length() < 1000) break
-                offset += page.length()
-            }
-            data.put(table, combined)
-        }
-
-        val photos = JSONArray()
-        var totalPhotoBytes = 0L
-        for (index in 0 until allMemories.length()) {
-            val memory = allMemories.getJSONObject(index)
-            val path = memory.optString("media_path").takeIf { it.isNotBlank() && it != "null" } ?: continue
-            val bytes = downloadMemoryPhoto(path, accessToken)
-            totalPhotoBytes += bytes.size
-            if (totalPhotoBytes > 100L * 1024L * 1024L) {
-                throw IOException("Общий размер фотографий превышает лимит экспорта 100 МБ. Экспортируйте меньшие наборы фотографий.")
-            }
-            photos.put(
-                JSONObject()
-                    .put("path", path)
-                    .put("mimeType", when {
-                        path.endsWith(".png", true) -> "image/png"
-                        path.endsWith(".webp", true) -> "image/webp"
-                        path.endsWith(".heic", true) -> "image/heic"
-                        else -> "image/jpeg"
-                    })
-                    .put("base64", Base64.encodeToString(bytes, Base64.NO_WRAP))
+    suspend fun writeCloudExport(pairId: String, accessToken: String, outputStream: OutputStream) =
+        withContext(Dispatchers.IO) {
+            val safePairId = URLEncoder.encode(pairId, "UTF-8")
+            val tableNames = listOf(
+                "duo_pairs", "duo_pair_members", "duo_messages", "duo_memories",
+                "duo_tasks", "duo_events", "duo_shopping_items", "duo_expenses",
+                "duo_moods", "duo_wishes", "duo_answers"
             )
-        }
+            val photoPaths = mutableListOf<String>()
+            val exportedAt = java.time.Instant.now().toString()
+            val zip = ZipOutputStream(outputStream.buffered())
+            try {
+                for (table in tableNames) {
+                    zip.putNextEntry(ZipEntry("data/$table.json"))
+                    zip.write("[".toByteArray(Charsets.UTF_8))
+                    var offset = 0
+                    var first = true
+                    while (true) {
+                        val query = when (table) {
+                            "duo_pairs" -> "/rest/v1/duo_pairs?select=id,name,created_by,created_at&id=eq.$safePairId&limit=1000&offset=$offset"
+                            else -> "/rest/v1/$table?select=*&pair_id=eq.$safePairId&limit=1000&offset=$offset"
+                        }
+                        val page = JSONArray(getRequest(query, accessToken))
+                        for (index in 0 until page.length()) {
+                            val row = page.getJSONObject(index)
+                            if (table == "duo_memories") {
+                                row.optString("media_path")
+                                    .takeIf { it.isNotBlank() && it != "null" }
+                                    ?.let(photoPaths::add)
+                            }
+                            if (!first) zip.write(",".toByteArray(Charsets.UTF_8))
+                            zip.write(row.toString().toByteArray(Charsets.UTF_8))
+                            first = false
+                        }
+                        if (page.length() < 1000) break
+                        offset += page.length()
+                    }
+                    zip.write("]".toByteArray(Charsets.UTF_8))
+                    zip.closeEntry()
+                }
 
-        return JSONObject()
-            .put("format", "duo-cloud-export-v1")
-            .put("exportedAt", exportedAt)
-            .put("pairId", pairId)
-            .put("data", data)
-            .put("photos", photos)
-    }
+                val photoManifest = JSONArray()
+                var totalPhotoBytes = 0L
+                photoPaths.distinct().forEachIndexed { index, path ->
+                    val bytes = downloadMemoryPhoto(path, accessToken)
+                    totalPhotoBytes += bytes.size
+                    if (totalPhotoBytes > 500L * 1024L * 1024L) {
+                        throw IOException("Общий размер фотографий превышает лимит экспорта 500 МБ.")
+                    }
+                    val safeName = path.substringAfterLast('/')
+                        .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                        .ifBlank { "photo" }
+                    val archivePath = "photos/${index + 1}-$safeName"
+                    zip.putNextEntry(ZipEntry(archivePath))
+                    zip.write(bytes)
+                    zip.closeEntry()
+                    photoManifest.put(
+                        JSONObject()
+                            .put("storagePath", path)
+                            .put("archivePath", archivePath)
+                            .put("sizeBytes", bytes.size)
+                            .put("mimeType", when {
+                                path.endsWith(".png", true) -> "image/png"
+                                path.endsWith(".webp", true) -> "image/webp"
+                                path.endsWith(".heic", true) -> "image/heic"
+                                else -> "image/jpeg"
+                            })
+                    )
+                }
+
+                val manifest = JSONObject()
+                    .put("format", "duo-cloud-export-v1")
+                    .put("exportedAt", exportedAt)
+                    .put("pairId", pairId)
+                    .put("tables", JSONArray(tableNames))
+                    .put("photos", photoManifest)
+                zip.putNextEntry(ZipEntry("manifest.json"))
+                zip.write(manifest.toString(2).toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+                zip.finish()
+            } finally {
+                zip.close()
+            }
+        }
 
     suspend fun deleteCloudAccount(accessToken: String) {
         val response = JSONObject(request("/functions/v1/delete-account", JSONObject(), accessToken))
