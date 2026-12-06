@@ -28,6 +28,7 @@ import java.time.LocalDate
 internal fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
     var confirmDeleteLocal by remember { mutableStateOf(false) }
     var confirmDeleteCloud by remember { mutableStateOf(false) }
+    var confirmClearFailed by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var exportPairId by remember { mutableStateOf("") }
@@ -101,6 +102,13 @@ internal fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
             Icons.Rounded.Cloud
         )
         Text("Ожидают отправки: $pendingOperations · Требуют внимания: $failedOperations", color = muted, fontSize = 12.sp)
+        if (failedOperations > 0) {
+            OutlinedButton(
+                onClick = { confirmClearFailed = true },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+            ) { Text("Удалить $failedOperations неотправляемых операций") }
+        }
         Button(
             onClick = {
                 scope.launch {
@@ -177,6 +185,27 @@ internal fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
         TextButton(onClick = {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://kirillovec.github.io/DUO-Android/account-deletion.html")))
         }) { Text("Веб-страница удаления аккаунта") }
+    }
+
+    if (confirmClearFailed) {
+        AlertDialog(
+            onDismissRequest = { confirmClearFailed = false },
+            title = { Text("Удалить неотправляемые изменения?") },
+            text = { Text("Будут удалены только операции, помеченные как окончательно неуспешные. Ожидающие отправки операции останутся в очереди. Эти неотправленные изменения нельзя будет восстановить.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        DuoOfflineQueue.clearPermanentFailures(context)
+                        failedOperations = 0
+                        confirmClearFailed = false
+                        status = "Окончательно неотправляемые операции удалены."
+                    }
+                }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearFailed = false }) { Text("Отмена") }
+            }
+        )
     }
 
     if (confirmDeleteCloud) {
