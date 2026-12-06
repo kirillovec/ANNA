@@ -1,4 +1,4 @@
--- Run after applying migrations 0001 through 0008 in Supabase SQL Editor.
+-- Run after applying migrations 0001 through 0009 in Supabase SQL Editor.
 -- This is a read-only smoke check: it does not create test users or modify app data.
 do $$
 declare
@@ -48,6 +48,36 @@ begin
      or has_function_privilege('anon', 'public.duo_create_pair_invite()', 'EXECUTE')
      or has_function_privilege('anon', 'public.duo_accept_pair_invite(text)', 'EXECUTE') then
     raise exception 'anon has access to protected pairing/member RPCs';
+  end if;
+
+  if not has_function_privilege('service_role', 'public.duo_prepare_account_deletion(uuid)', 'EXECUTE') then
+    raise exception 'service_role cannot execute duo_prepare_account_deletion';
+  end if;
+  if has_function_privilege('authenticated', 'public.duo_prepare_account_deletion(uuid)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.duo_prepare_account_deletion(uuid)', 'EXECUTE') then
+    raise exception 'account-deletion RPC must not be callable by client roles';
+  end if;
+
+  if exists (
+    select 1
+    from (values
+      ('duo_messages','sender_id'),
+      ('duo_memories','created_by'),
+      ('duo_tasks','created_by'),
+      ('duo_events','created_by'),
+      ('duo_shopping_items','created_by'),
+      ('duo_expenses','created_by'),
+      ('duo_wishes','created_by'),
+      ('duo_moods','user_id'),
+      ('duo_answers','user_id')
+    ) as required_nullable(table_name, column_name)
+    join information_schema.columns c
+      on c.table_schema = 'public'
+     and c.table_name = required_nullable.table_name
+     and c.column_name = required_nullable.column_name
+    where c.is_nullable <> 'YES'
+  ) then
+    raise exception 'Account-deletion anonymization columns must allow NULL';
   end if;
 
   if not has_function_privilege('authenticated', 'public.duo_create_pair_invite()', 'EXECUTE') then
