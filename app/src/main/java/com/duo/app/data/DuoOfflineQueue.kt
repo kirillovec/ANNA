@@ -232,9 +232,22 @@ class DuoOutboxWorker(
             }
             store.readText("supabase_access_token").takeIf { it.isNotBlank() }
         } catch (error: Exception) {
-            operations.forEach { dao.recordFailure(it.operationId, error.message ?: "Session refresh failed", permanent = false) }
-            return Result.retry()
-        } ?: return Result.retry()
+            val permanent = error is DuoHttpException &&
+                error.statusCode in 400..499 && error.statusCode != 429
+            operations.forEach {
+                dao.recordFailure(
+                    it.operationId,
+                    error.message ?: "Session refresh failed",
+                    permanent = permanent
+                )
+            }
+            return if (permanent) Result.success() else Result.retry()
+        } ?: run {
+            operations.forEach {
+                dao.recordFailure(it.operationId, "No valid session is available for this queued account", permanent = true)
+            }
+            return Result.success()
+        }
 
         for (operation in operations) {
             if (operation.ownerUserId != currentUserId || currentUserId.isBlank()) {
