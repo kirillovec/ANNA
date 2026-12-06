@@ -18,6 +18,7 @@ import com.duo.app.data.DuoEvent
 import com.duo.app.data.DuoInputRules
 import com.duo.app.data.DuoExpense
 import com.duo.app.data.SupabaseClient
+import com.duo.app.data.QueuedOfflineException
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -102,10 +103,14 @@ internal fun CalendarScreen(store: LocalStore, modifier: Modifier = Modifier) {
                             status = "Событие добавлено в общий календарь."
                             title = ""
                         } catch (error: Exception) {
-                            val local = "$value · $dateTime"
-                            localEvents = localEvents + local
-                            store.write("events", localEvents)
-                            status = "Нет связи. Событие сохранено локально."
+                            if (error is QueuedOfflineException) {
+                                status = "Событие сохранено в защищённой очереди."
+                            } else {
+                                val local = "$value · $dateTime"
+                                localEvents = localEvents + local
+                                store.write("events", localEvents)
+                                status = "Нет связи. Событие сохранено локально."
+                            }
                             title = ""
                         } finally { loading = false }
                     }
@@ -210,10 +215,14 @@ internal fun BudgetScreen(store: LocalStore, modifier: Modifier = Modifier) {
                             status = "Расход добавлен."
                             title = ""; amount = ""
                         } catch (error: Exception) {
-                            val local = "$title · $amount ₽ · $spentAt"
-                            localExpenses = localExpenses + local
-                            store.write("expenses", localExpenses)
-                            status = "Нет связи. Расход сохранён локально."
+                            if (error is QueuedOfflineException) {
+                                status = "Расход сохранён в защищённой очереди."
+                            } else {
+                                val local = "$title · $amount ₽ · $spentAt"
+                                localExpenses = localExpenses + local
+                                store.write("expenses", localExpenses)
+                                status = "Нет связи. Расход сохранён локально."
+                            }
                             title = ""; amount = ""
                         } finally { loading = false }
                     }
