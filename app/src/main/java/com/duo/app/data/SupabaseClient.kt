@@ -239,7 +239,8 @@ object SupabaseClient {
         request(
             "/rest/v1/rpc/duo_set_task_done",
             JSONObject().put("input_task_id", taskId).put("input_is_done", done),
-            accessToken
+            accessToken,
+            queueOnNetworkFailure = true
         )
     }
 
@@ -342,7 +343,7 @@ object SupabaseClient {
         return buildList {
             for (i in 0 until rows.length()) {
                 val row = rows.getJSONObject(i)
-                add(DuoAnswer(row.getString("id"), row.getString("question_key"), row.getString("user_id"), row.getString("answer"), row.getString("created_at")))
+                add(DuoAnswer(row.getString("id"), row.getString("question_key"), row.optString("user_id"), row.getString("answer"), row.getString("created_at")))
             }
         }
     }
@@ -369,7 +370,7 @@ object SupabaseClient {
         return buildList {
             for (i in 0 until rows.length()) {
                 val row = rows.getJSONObject(i)
-                add(DuoMood(row.getString("id"), row.getString("user_id"), row.getInt("mood"), row.optString("note"), row.getString("created_at")))
+                add(DuoMood(row.getString("id"), row.optString("user_id"), row.getInt("mood"), row.optString("note"), row.getString("created_at")))
             }
         }
     }
@@ -416,7 +417,8 @@ object SupabaseClient {
         request(
             "/rest/v1/rpc/duo_set_wish_done",
             JSONObject().put("input_wish_id", wishId).put("input_is_done", done),
-            accessToken
+            accessToken,
+            queueOnNetworkFailure = true
         )
     }
 
