@@ -17,7 +17,7 @@ Scope: release-candidate code, connected Supabase schema checks, and CI evidence
 - The SQL test initially exposed two PL/pgSQL name-resolution errors. Migrations `0011` and `0012` corrected them, and the fixture test then passed.
 - The deletion Edge Function was deployed to the user-confirmed test project `zjqtwpjzooczxlddtati` (region `eu-west-2`) as version 1 with JWT verification enabled. The deployed source matches the pinned `@supabase/supabase-js@2.105.0` implementation on this branch. The rollback-only SQL fixture was re-run after deployment and passed; all fixture changes were rolled back. The project still has zero Auth users, pairs, members, messages, and cleanup tasks. The Edge Function could not be invoked end-to-end from this tool session because no authenticated function-invocation/Auth-admin/Storage test interface is available; real Auth deletion and Storage cleanup remain unverified.
 - Cloud export is a streamed ZIP containing account/pair metadata, all pair-scoped content tables, and private memory photos. Photo downloads are capped at 25 MiB each and 500 MiB total. Production-like export tests remain open.
-- Room/WorkManager retries supported JSON/PostgREST inserts, idempotent completion RPCs, and private photo uploads stored as SQLCipher-encrypted BLOBs and replayed with Storage upsert semantics. The app resumes the queue after process restart and blocks sign-out/cloud-account deletion while queued changes remain. Deletion of existing records, cached offline reads, and simultaneous-edit conflict resolution are not implemented.
+- Room/WorkManager retries supported JSON/PostgREST writes, idempotent completion RPCs, private photo uploads stored as SQLCipher-encrypted BLOBs, and idempotent deletes for tasks, events, shopping items and wishes. Shared list reads use an account/pair-scoped SQLCipher cache; pending delete tombstones hide queued deletions until replay succeeds or fails permanently. A network-only refresh failure may use cached data, but 401/403 and other authorization errors are never served from cache. The app resumes the queue after process restart and blocks sign-out/cloud-account deletion while queued changes remain. Concurrent edits use last successful server-write order; there is no field-level merge or conflict prompt, so delayed offline updates can overwrite newer partner changes.
 - The signed-release workflow exists and verifies signed APK/AAB outputs, but no signed AAB has been produced.
 
 ## Remaining release blockers
@@ -45,7 +45,9 @@ Scope: release-candidate code, connected Supabase schema checks, and CI evidence
 - [x] Resume pending outbox work after process restart.
 - [x] Prevent sign-out and cloud-account deletion while unsynced operations remain.
 - [x] Add encrypted offline photo-upload queue with idempotent Storage upsert.
-- [ ] Add delete queues, cached offline reads, and a defined simultaneous-edit conflict policy.
+- [x] Add idempotent offline delete queues for tasks, events, shopping items and wishes.
+- [x] Add encrypted, account/pair-scoped cached reads for shared lists; pending delete tombstones persist across restarts.
+- [x] Document the conflict policy: last successful server-write order wins; field-level merge and conflict prompts are not implemented, and delayed offline updates may overwrite newer partner changes.
 - [ ] Add repository, auth/pairing, migration, and Compose UI tests.
 - [ ] Verify cold start, token rotation, airplane mode, process death, low storage, and two-device convergence.
 
@@ -59,6 +61,6 @@ Scope: release-candidate code, connected Supabase schema checks, and CI evidence
 
 ## Current release decision
 
-**Not release-ready.** Backend schema, RLS behavior, private RPC wrappers, and rollback-only account-deletion SQL fixtures passed. Supabase Advisor has no security/performance warnings. The deletion Edge Function is deployed to the user-confirmed test project, but live Auth/Storage HTTP invocation tests remain open. Public legal pages are not published; signing secrets/AAB are unverified; offline deletes/cache/conflict handling are incomplete; and real two-device QA has not been performed.
+**Not release-ready.** Backend schema, RLS behavior, private RPC wrappers, and rollback-only account-deletion SQL fixtures passed. Supabase Advisor has no security/performance warnings. The deletion Edge Function is deployed to the user-confirmed test project, but live Auth/Storage HTTP invocation tests remain open. Public legal pages are not published; signing secrets/AAB are unverified; offline deletes and cached shared-list reads are implemented, but simultaneous-edit resolution remains last-write-wins without merge or conflict prompts; real two-device QA has not been performed.
 
 No production account or app content was modified during the SQL fixture test.
