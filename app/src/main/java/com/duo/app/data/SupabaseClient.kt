@@ -301,7 +301,7 @@ object SupabaseClient {
             "/rest/v1/duo_tasks?select=id,title,details,is_done,created_at&pair_id=eq.$pairId&order=created_at.asc",
             accessToken
         ))
-        val pendingDeletes = DuoOfflineQueue.pendingDeleteIds(com.duo.app.DuoApplication.appContext, "duo_tasks")
+        val pendingDeletes = runCatching { DuoOfflineQueue.pendingDeleteIds(com.duo.app.DuoApplication.appContext, "duo_tasks") }.getOrDefault(emptySet())
         return buildList {
             for (i in 0 until rows.length()) {
                 val row = rows.getJSONObject(i)
@@ -344,7 +344,7 @@ object SupabaseClient {
             "/rest/v1/duo_events?select=id,title,details,starts_at,created_at&pair_id=eq.$pairId&order=starts_at.asc",
             accessToken
         ))
-        val pendingDeletes = DuoOfflineQueue.pendingDeleteIds(com.duo.app.DuoApplication.appContext, "duo_events")
+        val pendingDeletes = runCatching { DuoOfflineQueue.pendingDeleteIds(com.duo.app.DuoApplication.appContext, "duo_events") }.getOrDefault(emptySet())
         return buildList {
             for (i in 0 until rows.length()) {
                 val row = rows.getJSONObject(i)
@@ -407,7 +407,7 @@ object SupabaseClient {
             "/rest/v1/duo_shopping_items?select=id,title,quantity,is_bought,created_at&pair_id=eq.$pairId&order=created_at.asc",
             accessToken
         ))
-        val pendingDeletes = DuoOfflineQueue.pendingDeleteIds(com.duo.app.DuoApplication.appContext, "duo_shopping_items")
+        val pendingDeletes = runCatching { DuoOfflineQueue.pendingDeleteIds(com.duo.app.DuoApplication.appContext, "duo_shopping_items") }.getOrDefault(emptySet())
         return buildList {
             for (i in 0 until rows.length()) {
                 val row = rows.getJSONObject(i)
@@ -503,7 +503,7 @@ object SupabaseClient {
             "/rest/v1/duo_wishes?select=id,title,is_done,created_at&pair_id=eq.$pairId&order=created_at.asc",
             accessToken
         ))
-        val pendingDeletes = DuoOfflineQueue.pendingDeleteIds(com.duo.app.DuoApplication.appContext, "duo_wishes")
+        val pendingDeletes = runCatching { DuoOfflineQueue.pendingDeleteIds(com.duo.app.DuoApplication.appContext, "duo_wishes") }.getOrDefault(emptySet())
         return buildList {
             for (i in 0 until rows.length()) {
                 val row = rows.getJSONObject(i)
