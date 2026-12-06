@@ -77,5 +77,6 @@ dependencies {
     implementation("com.google.errorprone:error_prone_annotations:2.36.0")
     implementation("javax.annotation:javax.annotation-api:1.3.2")
     implementation("com.google.code.findbugs:jsr305:3.0.2")
+    testImplementation("junit:junit:4.13.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
