@@ -5,7 +5,7 @@ Scope: release-candidate code, connected Supabase schema checks, and CI evidence
 ## Verified
 
 - Android CI on branch head `0d37926d992f70711826b055757843fcd97d9153` completed successfully (run `47647550855`, run #267): unit tests, API 36 debug APK build, APK existence verification, and artifact upload all passed. Artifact `DUO-debug-apk` ID `15987126761` was produced for this exact commit; its archive digest is `sha256:00c85a5d1d4567717a3559000305353881f0d2f4b289fe4bfb7d28b5888b66dd`. The earlier artifact `15987230126` was from app-code commit `818060b`.
-- Supabase Edge Function CI completed successfully on the same branch head (run `47647550868`, run #62); the `deno check` step passed for the pinned SDK version.
+- Supabase Edge Function CI completed successfully on code/dependency commit `0d37926` (run `47647550868`, run #62) and again on the latest documentation head `875f9f0` (run `47648302543`, run #63); the `deno check` step passed for the pinned SDK version.
 - Pure input-validation unit tests cover invite-code format, amount parsing/rounding/overflow, strict calendar dates, and Stockholm daylight-saving gaps/overlaps.
 - Local preferences use AndroidX EncryptedSharedPreferences backed by Android Keystore. The Room outbox uses SQLCipher and WorkManager.
 - The connected Supabase project is active in region `eu-west-2` (London, UK). Migrations `0001`–`0013` have been applied. Android CI embeds only the public project URL and publishable key; no service-role key or JWT secret was found in the candidate DEX. All 12 app tables have RLS enabled; the app tables currently contain zero rows.
@@ -54,6 +54,6 @@ Scope: release-candidate code, connected Supabase schema checks, and CI evidence
 
 ## Current release decision
 
-**Not release-ready.** Backend schema checks and a rollback-only SQL deletion fixture passed. Android CI (run #267) and Edge Function CI (run #62) both passed on branch head `0d37926`.  The Edge Function is not deployed; the connected project has not been confirmed as staging; public legal pages are not published; signing secrets/AAB are unverified; and real two-device QA has not been performed.
+**Not release-ready.** Backend schema checks and a rollback-only SQL deletion fixture passed. Android CI (run #267) and Edge Function CI (run #62) both passed on code/dependency commit `0d37926`; the latest docs-only head also passed Edge Function CI. The Edge Function is not deployed; the connected project has not been confirmed as staging; public legal pages are not published; signing secrets/AAB are unverified; and real two-device QA has not been performed.
 
 No production account or app content was modified during the SQL fixture test.
