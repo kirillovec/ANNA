@@ -89,4 +89,4 @@ Use two separate Android devices and two distinct accounts:
 - Delete A and verify B retains the pair and shared content; then delete B and verify final cleanup.
 - Test token expiry/refresh, sign-out with queued operations, process death, low storage, and failed photo upload.
 
-The Room/WorkManager queue covers JSON/PostgREST inserts and idempotent completion RPCs. Photo uploads, deletion of existing records, cached offline reads, and simultaneous-edit conflict resolution remain out of scope. The app now blocks sign-out and cloud-account deletion while queued changes remain, to avoid silently discarding unsynced operations.
+The Room/WorkManager queue covers JSON/PostgREST inserts, idempotent completion RPCs, and private photo uploads (up to 20 MiB per photo). Deletion of existing records, cached offline reads, and simultaneous-edit conflict resolution remain out of scope. The app now blocks sign-out and cloud-account deletion while queued changes remain, to avoid silently discarding unsynced operations.
