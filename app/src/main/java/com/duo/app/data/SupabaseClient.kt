@@ -103,7 +103,7 @@ object SupabaseClient {
                 add(
                     DuoMessage(
                         id = row.getString("id"),
-                        senderId = row.getString("sender_id"),
+                        senderId = row.optString("sender_id"),
                         body = row.getString("body"),
                         createdAt = row.getString("created_at")
                     )
