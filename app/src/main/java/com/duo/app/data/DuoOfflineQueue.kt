@@ -61,6 +61,9 @@ interface DuoOutboxDao {
 
     @Query("SELECT COUNT(*) FROM duo_outbox WHERE isPermanentFailure = 1")
     suspend fun failedCount(): Int
+
+    @Query("DELETE FROM duo_outbox")
+    suspend fun clearAll()
 }
 
 @Database(entities = [PendingDuoOperation::class], version = 1, exportSchema = false)
@@ -103,6 +106,10 @@ abstract class DuoOutboxDatabase : RoomDatabase() {
 }
 
 object DuoOfflineQueue {
+    suspend fun clear(context: Context) {
+        withContext(Dispatchers.IO) { DuoOutboxDatabase.get(context.applicationContext).outbox().clearAll() }
+    }
+
     suspend fun enqueue(
         context: Context,
         path: String,
