@@ -1,5 +1,7 @@
 package com.duo.app.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -169,6 +171,12 @@ internal fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
         if (status.isNotBlank()) {
             Text(status, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
         }
+        TextButton(onClick = {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://kirillovec.github.io/DUO-Android/privacy-policy.html")))
+        }) { Text("Политика конфиденциальности") }
+        TextButton(onClick = {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://kirillovec.github.io/DUO-Android/account-deletion.html")))
+        }) { Text("Веб-страница удаления аккаунта") }
     }
 
     if (confirmDeleteCloud) {
