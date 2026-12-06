@@ -12,11 +12,11 @@ Current version: **0.7.0 release candidate** (not release-ready; see [release au
 | Calendar + budget | Implemented; two-device E2E pending |
 | Private photo upload/download | Implemented; runtime Storage isolation pending |
 | Cloud ZIP export | Implemented; volume/missing-media tests pending |
-| Account deletion + partner retention | DB migrations and SQL fixture test done; Edge Function deployment/E2E pending |
-| Room + SQLCipher outbox | Implemented for supported JSON writes |
+| Account deletion + partner retention | DB migrations, SQL fixtures and test-project Edge Function deployment done; live Auth/Storage HTTP E2E pending |
+| Room + SQLCipher outbox/cache | Implemented for JSON writes, completion RPCs, photo uploads, task/event/shopping/wish deletes, and encrypted shared-list cache |
 | WorkManager retries | Implemented; device validation pending |
 | Offline photo upload | Implemented; device validation pending |
-| Offline delete/cache/conflict handling | Not implemented |
+| Offline delete/cache/conflict handling | Delete queue and encrypted cache implemented; last-server-write-wins documented; field-level conflict detection/merge pending |
 | Realtime / push | Not implemented |
 | Public legal pages | Drafts ready; operator/legal fields and Pages deployment pending |
 | Signed APK/AAB | Workflow ready; signing secrets and release run pending |
@@ -31,8 +31,8 @@ Current version: **0.7.0 release candidate** (not release-ready; see [release au
 - [x] API 36 compile/target configuration and Android 16 edge-to-edge handling.
 - [x] Input validation for invite codes, amounts, dates and DST gaps/overlaps with unit tests.
 - [x] Supabase schema/RLS hardening and private Storage policies.
-- [x] Apply migrations 0001–0013 to the connected Supabase project.
-- [x] Read-only backend verification for RLS, grants, RPCs and private Storage.
+- [x] Apply 15 migrations (0001–0013 plus two timestamped RLS/private-RPC hardening migrations) to the confirmed test project.
+- [x] Backend verification for RLS, grants, RPCs and private Storage; Advisor has no security/performance warnings.
 - [x] Transaction-wrapped SQL fixture test for partner-preserving and final-member account deletion (rolled back).
 - [x] Cloud ZIP export for pair records and private memory photos.
 - [x] In-app cloud-account deletion controls and retry-safe Edge Function source.
@@ -44,11 +44,12 @@ Current version: **0.7.0 release candidate** (not release-ready; see [release au
 ### Must close before public release
 - [ ] Confirm the connected Supabase project is the intended staging environment.
 - [ ] Deploy the deletion Edge Function to staging and test Auth + Storage cleanup retries, including simultaneous deletion.
-- [ ] Test RLS and private Storage with two paired accounts and a third unrelated account.
+- [x] Rollback-only SQL RLS tests with two paired fixtures and one unrelated account; live private Storage tests with Auth sessions remain pending.
 - [ ] Validate invite expiry, reuse, concurrent acceptance and full-pair rejection.
 - [ ] Test cloud export with large data, missing photos and complete ZIP integrity.
 - [x] Add encrypted offline photo upload queue with idempotent Storage upsert.
-- [ ] Add delete operations, cached reads and simultaneous-edit conflict resolution before claiming full offline sync.
+- [x] Add queued deletes for tasks/events/shopping/wishes and account/pair-scoped encrypted cached reads.
+- [x] Document last-server-write-wins behavior; [ ] implement field-level conflict detection/merge.
 - [ ] Add repository, auth/pairing, migration and Compose UI tests.
 - [ ] Complete legal operator/contact, age group, retention, subprocessors and processing-time fields.
 - [ ] Publish public privacy/deletion pages and verify HTTPS.
