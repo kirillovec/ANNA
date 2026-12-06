@@ -19,7 +19,7 @@ internal fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
     val context = LocalContext.current
     Column(
-        Modifier.fillMaxSize().padding(20.dp),
+        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
