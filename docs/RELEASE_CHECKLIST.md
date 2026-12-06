@@ -4,49 +4,53 @@ Related issue: #1
 
 ## Backend
 
-- [ ] Supabase project created
-- [ ] All migrations `0001`–`0008` applied in order
-- [ ] `verify_backend.sql` executed successfully
-- [ ] RLS policies tested (cross-pair read/write must fail)
-- [ ] Anon/publishable key only in client; service role never in APK
-- [ ] Private Storage bucket policies verified
-- [ ] Invite RPC: one-time, expiry, concurrent acceptance lock tested
+- [x] Migrations 0001–0012 applied to the connected Supabase project
+- [x] Read-only schema/RLS/privilege verification passed
+- [x] Transaction-wrapped deletion fixture test passed for partner retention and final-member deletion (rolled back; no persistent test data)
+- [ ] Confirm connected project is the intended staging environment before deploying destructive Edge Functions
+- [ ] Deploy `delete-account` Edge Function to staging and test Auth + Storage cleanup retries
+- [ ] RLS policies tested with two members of one pair and one unrelated account
+- [x] Anon/publishable key only in client; service-role RPC and cleanup queue are restricted to service role
+- [ ] Private Storage bucket policies verified at runtime
+- [ ] Invite RPC expiry, reuse, concurrent acceptance and full-pair rejection tested
 
 ## Android client
 
-- [ ] `SUPABASE_URL` + `SUPABASE_PUBLISHABLE_KEY` available via Gradle properties / CI secrets
-- [ ] Registration + login works
-- [ ] Pair invite creation + QR + acceptance works end-to-end
-- [ ] Chat send/load (manual refresh is acceptable for 0.7)
-- [ ] Memories / Tasks / Shopping / Mood / Wishes CRUD
-- [ ] Local encryption still works offline
-- [ ] Export + local data wipe work
-- [ ] No crashes on cold start without network
+- [ ] `SUPABASE_URL` + `SUPABASE_PUBLISHABLE_KEY` confirmed in release CI secrets
+- [ ] Registration + login tested against staging
+- [ ] Pair invite creation + QR + acceptance tested end-to-end
+- [ ] Chat send/load and shared feature CRUD tested on two devices
+- [x] Local preferences encrypted with Android Keystore
+- [x] SQLCipher Room outbox and WorkManager retry worker implemented for supported writes
+- [~] Cloud ZIP export implemented; validate large datasets, missing photos and complete restore/readability
+- [x] Local-data wipe and offline-queue purge implemented
+- [ ] No crashes on cold start without network, token refresh, process death and sign-out with queued operations
 
 ## Architecture / code quality
 
-- [ ] `DuoApp.kt` split into screens + data layer (see ROADMAP.md)
-- [ ] Room introduced for durable entities
-- [ ] WorkManager offline queue present
-- [ ] At least basic unit tests for store / repository
+- [x] `DuoApp.kt` split into screens + data layer
+- [x] Room introduced for encrypted durable outbox
+- [x] WorkManager retry queue present and resumed on app start
+- [x] Input-validation unit tests run in CI
+- [ ] Add repository, auth/pairing, migration, and Compose UI tests
+- [ ] Add media upload queue, delete operations, cached offline reads and simultaneous-edit conflict policy before claiming full offline sync
 
 ## Release
 
-- [ ] `ANDROID_KEYSTORE_*` secrets configured
-- [ ] Manual dispatch of `release.yml` produces signed APK + AAB
-- [x] `compileSdk` / `targetSdk` set to API 36 or higher for new Play submissions (2026-08-31 requirement)
-- [x] versionCode / versionName bumped for the 0.7.0 release candidate
-- [ ] Public, non-editable Privacy Policy URL linked in app and Play Console
+- [x] API 36 compile/target configuration
+- [x] Version code/name set to 7 / 0.7.0 release candidate
+- [ ] Configure release signing secrets and run signed APK + AAB workflow
+- [ ] Public, complete Privacy Policy URL linked in app and Play Console
 - [ ] Data Safety and account/data deletion declarations completed accurately
-- [ ] In-app cloud-account deletion implemented and tested
-- [ ] External account/data deletion request URL is live and linked in Play Console
-- [ ] Shared-pair data retention/deletion semantics documented and implemented
-- [ ] Complete cloud export or accurate local-only export disclosure
-- [ ] Debug APK artifact still builds on every push
+- [x] In-app cloud-account deletion flow implemented
+- [ ] Deploy/test Edge Function and publish external account/data deletion URL
+- [x] Shared-pair data retention/deletion semantics documented and implemented in database
+- [x] Cloud export implementation added; full staging verification pending
+- [x] Debug APK artifact builds on the latest tested branch commit
 
 ## Security
 
-- [ ] No secrets in source or public artifacts
+- [ ] Final release artifact secret scan and R8/minified build review
 - [ ] ProGuard/R8 rules verified for release
 - [ ] Two paired test accounts + one unrelated account pass table and private Storage isolation tests
 - [ ] Real-device QA completed on at least two Android devices
