@@ -20,29 +20,33 @@
 
 ## Processing and sharing
 
-- The Android client uses a Supabase project configured by the release build. The release workflow now requires an HTTPS `SUPABASE_URL` and a publishable/anon key.
-- Shared content is scoped to a pair in the database design. The migrations enable RLS and define pair-membership policies; this has not yet been runtime-tested against a live staging project.
+- The Android client uses a Supabase project configured by the release build. The release workflow requires an HTTPS `SUPABASE_URL` and a publishable key.
+- The currently connected Supabase project is in region `eu-west-2` (London, UK). Confirm that this is also the production region before publication.
+- Shared content is scoped to a pair in the database design. Migrations enable RLS and define pair-membership policies. Static policy checks passed; live two-member/third-account authorization tests remain open.
 - A paired participant is an intended recipient of shared messages, memories, photos, tasks, shopping, events, expenses, mood entries, wishes, and answers.
 - Photos are stored in the non-public `duo-private` bucket. Runtime Storage authorization still needs staging verification.
-- The current repository does not show an advertising SDK or analytics SDK integration. Re-check the final dependency tree and any production services before declaring that data is not shared for advertising or analytics.
+- The repository does not show an advertising SDK or analytics SDK integration. Re-check the final dependency tree and any production services before declaring that data is not shared for advertising or analytics.
 
 ## Security and user controls currently implemented
 
-- Local records and auth/session tokens are stored using AndroidX EncryptedSharedPreferences backed by Android Keystore.
+- Local records and auth/session tokens use AndroidX EncryptedSharedPreferences backed by Android Keystore.
+- The Room offline outbox uses SQLCipher; WorkManager retries supported JSON writes and completion RPCs.
 - Supabase requests use HTTPS when the release URL is correctly configured.
-- The settings screen can export local records and clear local data. The export is **not** a complete cloud-account export.
-- Clearing local data does **not** delete the Supabase account or shared cloud records. A separate authenticated cloud-account deletion path is now implemented in code but must be deployed and tested in staging.
-- The app includes a cloud-account deletion control. An external email-OTP deletion page is prepared, but its Supabase project settings and public Pages deployment are not yet configured.
+- Settings provides separate local-data export and cloud ZIP export. The cloud archive includes account/pair metadata, all pair-scoped content tables, and private memory photos (25 MiB per photo and 500 MiB total photo payload limit).
+- Cloud export has not yet been verified with production-like data volume, missing media, or a full pair containing both members' content.
+- Clearing local data does not delete the Supabase account or shared cloud records.
+- An authenticated cloud-account deletion path is implemented. If one member remains, shared records/photos are retained, author identifiers are anonymized, and the remaining member becomes owner. If the final member leaves, pair records are deleted and private media cleanup is performed through a durable retry queue.
+- The database migration and transactional RPC have been applied and transaction-tested in the connected Supabase project. The Edge Function is not deployed; public Pages and Auth email-OTP configuration are not complete.
 
 ## Mandatory work before completing the Play Console form
 
-- [ ] Confirm the legal developer/operator name, support contact, country, and privacy contact.
-- [ ] Confirm the production Supabase provider/region, retention, backups, logs, and applicable subprocessors.
-- [x] Define partner retention: if a second member remains, shared records are retained and author identifiers are anonymized; the final member deletion removes the pair and its private Storage objects. Staging validation is pending.
-- [~] Implement in-app deletion and external email-OTP page; deploy the migration/Edge Function and public page, then test in staging.
+- [ ] Confirm legal developer/operator name, support contact, country, and privacy contact.
+- [ ] Confirm production Supabase provider/region, retention, backups, logs, and applicable subprocessors.
+- [x] Define partner retention and implement the database transaction; validate the full Edge Function/Storage flow in staging.
 - [x] Implement cloud export of pair tables and private photos; test export size, missing media, and all tables in staging.
+- [ ] Deploy and test the deletion Edge Function and public email-OTP page in the intended staging environment.
 - [ ] Verify actual RLS and Storage isolation with two paired accounts and a third unrelated account.
 - [ ] Inspect the final release dependency tree and network behavior for additional data collection/sharing.
-- [ ] Complete the Play Console Data Safety and Data deletion sections to match the verified production behavior.
+- [ ] Complete the Play Console Data Safety and Data deletion sections to match verified production behavior.
 
 Do not copy this worksheet verbatim into Play Console. The developer is responsible for making the declarations accurate for the shipped binary and configured backend.
