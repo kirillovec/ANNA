@@ -62,6 +62,9 @@ interface DuoOutboxDao {
     @Query("SELECT COUNT(*) FROM duo_outbox WHERE isPermanentFailure = 1")
     suspend fun failedCount(): Int
 
+    @Query("SELECT COUNT(*) FROM duo_outbox")
+    suspend fun totalCount(): Int
+
     @Query("DELETE FROM duo_outbox")
     suspend fun clearAll()
 }
