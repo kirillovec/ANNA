@@ -31,7 +31,7 @@ Content submitted to a shared space is visible to the other member of that pair.
 If a user selects a photo through Android's photo picker and uploads it, the app sends it to the configured private Supabase Storage bucket and associates its object path with a memory. Photo uploads are limited by the app/backend configuration.
 
 ### Local device data
-The app keeps local records and authentication tokens on the device. The current implementation uses AndroidX encrypted preferences backed by Android Keystore. Local export is limited to local records and is not a complete export of cloud data.
+The app keeps local records and authentication tokens on the device. The current implementation uses AndroidX encrypted preferences backed by Android Keystore. Local export is limited to local records. A separate cloud ZIP export includes pair-scoped content tables and associated private memory photos, subject to a 25 MiB per-photo and 500 MiB total photo payload limit.
 
 ## 3. Why information is processed
 
@@ -46,7 +46,7 @@ Do not claim additional purposes until they are verified against the production 
 
 ## 4. Service providers and sharing
 
-- Supabase is used as the backend provider for authentication, database APIs, and private photo storage. Confirm the production project region, applicable subprocessors, and contractual terms before publication.
+- Supabase is used as the backend provider for authentication, database APIs, and private photo storage. The currently connected project reports region eu-west-2 (London, UK). Confirm the production project region, applicable subprocessors, and contractual terms before publication.
 - Shared content is intended to be available to the other member of the user's pair.
 - The current client repository does not show an advertising SDK or analytics SDK integration. Verify the final release dependency tree and any production services before making a definitive no-advertising/no-analytics statement.
 
@@ -71,7 +71,7 @@ Specify:
 - whether the remaining member can retain or export shared content;
 - any limited retention required for security, fraud prevention, or legal obligations.
 
-The app now includes an authenticated in-app cloud-account deletion flow and an external email-OTP deletion page. The corresponding migration and Edge Function must be deployed and verified in staging; the external page must be configured and published over HTTPS before release. If a partner remains, shared pair content is retained and author identifiers are anonymized. If no partner remains, the pair and its private Storage objects are deleted.
+The app now includes an authenticated in-app cloud-account deletion flow and an external email-OTP deletion page. The corresponding migration and Edge Function must be deployed and verified in staging; the external page must be configured and published over HTTPS before release. If a partner remains, that person becomes pair owner; shared pair content and photos are retained and author identifiers are anonymized. If no partner remains, the pair and its private Storage objects are deleted through a durable retryable cleanup task.
 
 ## 7. User choices and requests
 
