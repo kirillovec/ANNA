@@ -8,8 +8,10 @@ Related issue: #1
 - [x] Read-only schema/RLS/privilege verification passed
 - [x] Transaction-wrapped deletion fixture test passed for partner retention and final-member deletion (rolled back; no persistent test data)
 - [ ] Confirm connected project is the intended staging environment before deploying destructive Edge Functions
-- [ ] Deploy `delete-account` Edge Function to staging and test Auth + Storage cleanup retries
-- [ ] RLS policies tested with two members of one pair and one unrelated account
+- [x] Deploy `delete-account` Edge Function to the user-confirmed test project with JWT verification enabled
+- [ ] Invoke it with real Auth sessions and verify Auth deletion + private Storage cleanup/retry end-to-end
+- [x] Rollback-only SQL RLS tests passed with two pair members and one unrelated account
+- [ ] Live Auth/JWT and private Storage tests with actual temporary accounts
 - [x] Anon/publishable key only in client; service-role RPC and cleanup queue are restricted to service role
 - [ ] Private Storage bucket policies verified at runtime
 - [ ] Invite RPC expiry, reuse, concurrent acceptance and full-pair rejection tested
@@ -21,7 +23,8 @@ Related issue: #1
 - [ ] Pair invite creation + QR + acceptance tested end-to-end
 - [ ] Chat send/load and shared feature CRUD tested on two devices
 - [x] Local preferences encrypted with Android Keystore
-- [x] SQLCipher Room outbox and WorkManager retry worker implemented for JSON writes, completion RPCs and photo uploads
+- [x] SQLCipher Room outbox and WorkManager retry worker implemented for JSON writes, completion RPCs, photo uploads, and deletes for tasks/events/shopping/wishes
+- [x] Account/pair-scoped encrypted Room cache implemented for shared list reads
 - [~] Cloud ZIP export implemented; validate large datasets, missing photos and complete restore/readability
 - [x] Local-data wipe and offline-queue purge implemented
 - [ ] No crashes on cold start without network, token refresh, process death and sign-out with queued operations
@@ -33,7 +36,8 @@ Related issue: #1
 - [x] WorkManager retry queue present and resumed on app start
 - [x] Input-validation unit tests run in CI
 - [ ] Add repository, auth/pairing, migration, and Compose UI tests
-- [ ] Add delete operations, cached offline reads and simultaneous-edit conflict policy before claiming full offline sync
+- [x] Add queued deletes and cached offline reads; document last-server-write-wins behavior
+- [ ] Implement field-level conflict detection/merge and conflict prompts before claiming full offline sync
 
 ## Release
 
