@@ -32,6 +32,7 @@ class DuoInputRulesTest {
         assertNull(DuoInputRules.parseAmountMinor("0"))
         assertNull(DuoInputRules.parseAmountMinor("-1.00"))
         assertNull(DuoInputRules.parseAmountMinor("999999999999999999999999"))
+        assertNull(DuoInputRules.parseAmountMinor("1.2.3"))
     }
 
     @Test
