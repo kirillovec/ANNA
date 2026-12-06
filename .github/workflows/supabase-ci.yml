@@ -27,3 +27,24 @@ jobs:
           deno-version: v2.x
       - name: Type-check account deletion function
         run: deno check supabase/functions/delete-account/index.ts
+      - name: Smoke-test deployed account-deletion JWT gate
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        shell: bash
+        run: |
+          if [[ -z "$SUPABASE_URL" || -z "$SUPABASE_PUBLISHABLE_KEY" ]]; then
+            echo "Supabase secrets are not configured; skipping deployed endpoint smoke test."
+            exit 0
+          fi
+          status="$(curl --silent --show-error --max-time 20 --output /tmp/delete-account-response.json --write-out '%{http_code}' \
+            --request POST "${SUPABASE_URL%/}/functions/v1/delete-account" \
+            --header "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+            --header "Content-Type: application/json" \
+            --data '{}')"
+          if [[ "$status" != "401" ]]; then
+            cat /tmp/delete-account-response.json
+            echo "Expected unauthenticated request to be rejected with HTTP 401; received $status."
+            exit 1
+          fi
+          echo "Deployed delete-account endpoint correctly rejected an unauthenticated request (HTTP 401)."
