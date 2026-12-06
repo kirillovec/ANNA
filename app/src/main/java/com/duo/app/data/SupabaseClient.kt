@@ -92,11 +92,13 @@ object SupabaseClient {
                 lastRefreshSession = null
                 lastRefreshAtMs = 0L
             }
+            runCatching { DuoOfflineQueue.clearCache(com.duo.app.DuoApplication.appContext) }
         }
     }
 
     suspend fun loadMessages(pairId: String, accessToken: String): List<DuoMessage> {
-        val raw = getRequest(
+        val raw = getCachedRequest(
+            pairId, "messages",
             "/rest/v1/duo_messages?select=id,sender_id,body,created_at&pair_id=eq.$pairId&order=created_at.asc",
             accessToken
         )
@@ -251,7 +253,8 @@ object SupabaseClient {
         }
 
     suspend fun loadMemories(pairId: String, accessToken: String): List<DuoMemory> {
-        val rows = JSONArray(getRequest(
+        val rows = JSONArray(getCachedRequest(
+            pairId, "memories",
             "/rest/v1/duo_memories?select=id,title,note,media_path,created_at&pair_id=eq.$pairId&order=created_at.asc",
             accessToken
         ))
@@ -278,7 +281,8 @@ object SupabaseClient {
     }
 
     suspend fun loadTasks(pairId: String, accessToken: String): List<DuoTask> {
-        val rows = JSONArray(getRequest(
+        val rows = JSONArray(getCachedRequest(
+            pairId, "tasks",
             "/rest/v1/duo_tasks?select=id,title,details,is_done,created_at&pair_id=eq.$pairId&order=created_at.asc",
             accessToken
         ))
@@ -314,7 +318,8 @@ object SupabaseClient {
     }
 
     suspend fun loadEvents(pairId: String, accessToken: String): List<DuoEvent> {
-        val rows = JSONArray(getRequest(
+        val rows = JSONArray(getCachedRequest(
+            pairId, "events",
             "/rest/v1/duo_events?select=id,title,details,starts_at,created_at&pair_id=eq.$pairId&order=starts_at.asc",
             accessToken
         ))
@@ -341,7 +346,8 @@ object SupabaseClient {
     }
 
     suspend fun loadExpenses(pairId: String, accessToken: String): List<DuoExpense> {
-        val rows = JSONArray(getRequest(
+        val rows = JSONArray(getCachedRequest(
+            pairId, "expenses",
             "/rest/v1/duo_expenses?select=id,title,amount_minor,currency,spent_at&pair_id=eq.$pairId&order=spent_at.desc",
             accessToken
         ))
@@ -369,7 +375,8 @@ object SupabaseClient {
     }
 
     suspend fun loadShoppingItems(pairId: String, accessToken: String): List<DuoShoppingItem> {
-        val rows = JSONArray(getRequest(
+        val rows = JSONArray(getCachedRequest(
+            pairId, "shopping",
             "/rest/v1/duo_shopping_items?select=id,title,quantity,is_bought,created_at&pair_id=eq.$pairId&order=created_at.asc",
             accessToken
         ))
@@ -405,7 +412,8 @@ object SupabaseClient {
     }
 
     suspend fun loadAnswers(pairId: String, accessToken: String): List<DuoAnswer> {
-        val rows = JSONArray(getRequest(
+        val rows = JSONArray(getCachedRequest(
+            pairId, "answers",
             "/rest/v1/duo_answers?select=id,question_key,user_id,answer,created_at&pair_id=eq.$pairId&order=created_at.desc&limit=50",
             accessToken
         ))
@@ -432,7 +440,8 @@ object SupabaseClient {
     }
 
     suspend fun loadMoods(pairId: String, accessToken: String): List<DuoMood> {
-        val rows = JSONArray(getRequest(
+        val rows = JSONArray(getCachedRequest(
+            pairId, "moods",
             "/rest/v1/duo_moods?select=id,user_id,mood,note,created_at&pair_id=eq.$pairId&order=created_at.desc&limit=10",
             accessToken
         ))
@@ -456,7 +465,8 @@ object SupabaseClient {
     }
 
     suspend fun loadWishes(pairId: String, accessToken: String): List<DuoWish> {
-        val rows = JSONArray(getRequest(
+        val rows = JSONArray(getCachedRequest(
+            pairId, "wishes",
             "/rest/v1/duo_wishes?select=id,title,is_done,created_at&pair_id=eq.$pairId&order=created_at.asc",
             accessToken
         ))
@@ -649,13 +659,42 @@ object SupabaseClient {
                         val json = JSONObject(response)
                         json.optString("message").ifBlank { json.optString("hint").ifBlank { "HTTP $status" } }
                     }.getOrDefault("HTTP $status")
-                    throw IOException(message)
+                    throw DuoHttpException(status, message)
                 }
                 response
             } finally {
                 connection.disconnect()
             }
         }
+
+    private suspend fun getCachedRequest(pairId: String, collection: String, path: String, accessToken: String): String {
+        val cacheKey = "$collection:$pairId"
+        return try {
+            getRequest(path, accessToken).also { response ->
+                runCatching {
+                    DuoOfflineQueue.cacheResponse(
+                        com.duo.app.DuoApplication.appContext,
+                        cacheKey,
+                        pairId,
+                        response
+                    )
+                }
+            }
+        } catch (error: DuoHttpException) {
+            if (error.statusCode in 400..499 && error.statusCode != 429) throw error
+            DuoOfflineQueue.readCachedResponse(
+                com.duo.app.DuoApplication.appContext,
+                cacheKey,
+                pairId
+            ) ?: throw error
+        } catch (error: IOException) {
+            DuoOfflineQueue.readCachedResponse(
+                com.duo.app.DuoApplication.appContext,
+                cacheKey,
+                pairId
+            ) ?: throw error
+        }
+    }
 
     internal suspend fun replayQueuedRequest(path: String, payloadJson: String, prefer: String, accessToken: String) {
         request(path, JSONObject(payloadJson), accessToken, prefer, queueOnNetworkFailure = false)
