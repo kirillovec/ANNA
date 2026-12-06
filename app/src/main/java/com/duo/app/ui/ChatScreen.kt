@@ -36,6 +36,7 @@ import com.duo.app.data.DuoShoppingItem
 import com.duo.app.data.DuoTask
 import com.duo.app.data.DuoWish
 import com.duo.app.data.LocalStore
+import com.duo.app.data.QueuedOfflineException
 import com.duo.app.data.SupabaseClient
 import kotlinx.coroutines.launch
 
