@@ -25,7 +25,7 @@ Reads refresh manually. There are no realtime subscriptions. The Room/WorkManage
 - Pair invitations are created/accepted only through security-definer RPCs. Codes are one-time, expire after 24 hours, and are stored as SHA-256 hashes.
 - Private media uses the non-public `duo-private` Storage bucket and pair/user-scoped object paths.
 - Migration `0008` allows both pair members to update shared business fields while column-level grants protect `pair_id` and `created_by` from client changes.
-- Migrations `0009`–`0012` implement privacy-preserving account deletion. The remaining member becomes owner; shared content is retained with author identifiers anonymized. Final-member deletion removes relational pair data and enqueues private Storage cleanup durably. The cleanup queue and deletion RPC are service-role-only.
+- Migrations `0009`–`0012` implement privacy-preserving account deletion. Migration `0013` permits idempotent photo upserts only in the authenticated uploader's own folder. The remaining member becomes owner; shared content is retained with author identifiers anonymized. Final-member deletion removes relational pair data and enqueues private Storage cleanup durably. The cleanup queue and deletion RPC are service-role-only.
 
 ## Offline queue contract
 
