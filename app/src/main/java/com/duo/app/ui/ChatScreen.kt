@@ -166,10 +166,14 @@ internal fun ChatScreen(store: LocalStore) {
                                     draft = ""
                                     syncStatus = "Сообщение отправлено"
                                 } catch (error: Exception) {
-                                    localMessages = localMessages + value
-                                    store.write("messages", localMessages)
+                                    if (error is QueuedOfflineException) {
+                                        syncStatus = "Сообщение сохранено в защищённой очереди и отправится при восстановлении сети."
+                                    } else {
+                                        localMessages = localMessages + value
+                                        store.write("messages", localMessages)
+                                        syncStatus = "Нет связи с сервером. Сообщение сохранено локально."
+                                    }
                                     draft = ""
-                                    syncStatus = "Нет связи с сервером. Сообщение сохранено локально."
                                 } finally { loading = false }
                             }
                         } else {
