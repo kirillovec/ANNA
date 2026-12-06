@@ -39,6 +39,14 @@ jobs:
           "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;35.0.0"
       - name: Run unit tests
         run: gradle --no-daemon --stacktrace :app:testDebugUnitTest
+      - name: Run SQLCipher Room migration instrumentation tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: gradle --no-daemon --stacktrace :app:connectedDebugAndroidTest
       - name: Build debug APK
         run: gradle --no-daemon --stacktrace -PSUPABASE_URL="$SUPABASE_URL" -PSUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" :app:assembleDebug
       - name: Verify APK exists
