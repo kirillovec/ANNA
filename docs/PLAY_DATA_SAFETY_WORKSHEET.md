@@ -30,7 +30,7 @@
 ## Security and user controls currently implemented
 
 - Local records and auth/session tokens use AndroidX EncryptedSharedPreferences backed by Android Keystore.
-- The Room offline outbox uses SQLCipher; WorkManager retries supported JSON writes, completion RPCs and private photo uploads.
+- The Room offline outbox uses SQLCipher; WorkManager retries supported JSON writes, completion RPCs and private photo uploads. Storage upsert is restricted to the authenticated user's own folder by RLS.
 - Supabase requests use HTTPS when the release URL is correctly configured.
 - Settings provides separate local-data export and cloud ZIP export. The cloud archive includes account/pair metadata, all pair-scoped content tables, and private memory photos (25 MiB per photo and 500 MiB total photo payload limit).
 - Cloud export has not yet been verified with production-like data volume, missing media, or a full pair containing both members' content.
