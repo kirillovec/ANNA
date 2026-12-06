@@ -49,6 +49,27 @@ data class PendingDuoOperation(
     val mimeType: String? = null
 )
 
+@Entity(tableName = "duo_cache")
+data class CachedDuoResponse(
+    @PrimaryKey val cacheKey: String,
+    val ownerUserId: String,
+    val pairId: String,
+    val payloadJson: String,
+    val cachedAtMillis: Long
+)
+
+@Dao
+interface DuoCacheDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun put(entry: CachedDuoResponse)
+
+    @Query("SELECT payloadJson FROM duo_cache WHERE cacheKey = :cacheKey AND ownerUserId = :ownerUserId AND pairId = :pairId LIMIT 1")
+    suspend fun get(cacheKey: String, ownerUserId: String, pairId: String): String?
+
+    @Query("DELETE FROM duo_cache")
+    suspend fun clearAll()
+}
+
 @Dao
 interface DuoOutboxDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -95,6 +116,20 @@ abstract class DuoOutboxDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS duo_cache (" +
+                        "cacheKey TEXT NOT NULL PRIMARY KEY, " +
+                        "ownerUserId TEXT NOT NULL, " +
+                        "pairId TEXT NOT NULL, " +
+                        "payloadJson TEXT NOT NULL, " +
+                        "cachedAtMillis INTEGER NOT NULL)"
+                )
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_duo_cache_ownerUserId_pairId ON duo_cache(ownerUserId, pairId)")
+            }
+        }
+
         @Volatile private var instance: DuoOutboxDatabase? = null
 
         fun get(context: Context): DuoOutboxDatabase = instance ?: synchronized(this) {
@@ -124,7 +159,7 @@ abstract class DuoOutboxDatabase : RoomDatabase() {
             val passphrase = SQLiteDatabase.getBytes(encoded.toCharArray())
             return Room.databaseBuilder(context, DuoOutboxDatabase::class.java, "duo_outbox.db")
                 .openHelperFactory(SupportFactory(passphrase))
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
         }
     }
@@ -154,7 +189,43 @@ object DuoOfflineQueue {
     suspend fun clear(context: Context) {
         val appContext = context.applicationContext
         WorkManager.getInstance(appContext).cancelUniqueWork("duo-offline-outbox")
-        withContext(Dispatchers.IO) { DuoOutboxDatabase.get(appContext).outbox().clearAll() }
+        withContext(Dispatchers.IO) {
+            val database = DuoOutboxDatabase.get(appContext)
+            database.outbox().clearAll()
+            database.cache().clearAll()
+        }
+    }
+
+    suspend fun cacheResponse(context: Context, cacheKey: String, pairId: String, payloadJson: String) {
+        withContext(Dispatchers.IO) {
+            if (payloadJson.toByteArray(Charsets.UTF_8).size > 5 * 1024 * 1024) return@withContext
+            val appContext = context.applicationContext
+            val ownerUserId = LocalStore(appContext).readText("supabase_user_id")
+            if (ownerUserId.isBlank()) return@withContext
+            DuoOutboxDatabase.get(appContext).cache().put(
+                CachedDuoResponse(
+                    cacheKey = cacheKey,
+                    ownerUserId = ownerUserId,
+                    pairId = pairId,
+                    payloadJson = payloadJson,
+                    cachedAtMillis = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    suspend fun readCachedResponse(context: Context, cacheKey: String, pairId: String): String? =
+        withContext(Dispatchers.IO) {
+            val appContext = context.applicationContext
+            val ownerUserId = LocalStore(appContext).readText("supabase_user_id")
+            if (ownerUserId.isBlank()) return@withContext null
+            DuoOutboxDatabase.get(appContext).cache().get(cacheKey, ownerUserId, pairId)
+        }
+
+    suspend fun clearCache(context: Context) {
+        withContext(Dispatchers.IO) {
+            DuoOutboxDatabase.get(context.applicationContext).cache().clearAll()
+        }
     }
 
     suspend fun enqueuePhoto(
