@@ -721,11 +721,13 @@ object SupabaseClient {
             }
         } catch (error: DuoHttpException) {
             if (error.statusCode in 400..499 && error.statusCode != 429) throw error
-            DuoOfflineQueue.readCachedResponse(
-                com.duo.app.DuoApplication.appContext,
-                cacheKey,
-                pairId
-            ) ?: throw error
+            runCatching {
+                DuoOfflineQueue.readCachedResponse(
+                    com.duo.app.DuoApplication.appContext,
+                    cacheKey,
+                    pairId
+                )
+            }.getOrNull() ?: throw error
         } catch (error: IOException) {
             DuoOfflineQueue.readCachedResponse(
                 com.duo.app.DuoApplication.appContext,
@@ -770,7 +772,7 @@ object SupabaseClient {
                 }
                 response
             } catch (error: IOException) {
-                if (queueOnNetworkFailure && (error !is DuoHttpException || error.statusCode == 401 || error.statusCode == 429 || error.statusCode >= 500)) {
+                if (queueOnNetworkFailure && accessToken.isNotBlank() && (error !is DuoHttpException || error.statusCode == 401 || error.statusCode == 429 || error.statusCode >= 500)) {
                     val queued = runCatching {
                         DuoOfflineQueue.enqueueDelete(
                             com.duo.app.DuoApplication.appContext,
