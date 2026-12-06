@@ -36,6 +36,7 @@ import com.duo.app.data.DuoTask
 import com.duo.app.data.DuoWish
 import com.duo.app.data.LocalStore
 import com.duo.app.data.SupabaseClient
+import com.duo.app.data.QueuedOfflineException
 import kotlinx.coroutines.launch
 
 @Composable
@@ -98,11 +99,11 @@ internal fun MemoriesScreen(store: LocalStore) {
                         else -> "jpg"
                     }
                     val token = activeToken()
-                    val path = SupabaseClient.uploadMemoryPhoto(
+                    val upload = SupabaseClient.uploadMemoryPhoto(
                         pairId, userId, "${UUID.randomUUID()}.$extension", mime, bytes, token
                     )
                     val memory = SupabaseClient.createMemory(
-                        pairId, userId, title.trim().ifBlank { "Фото" }, token, path
+                        pairId, userId, title.trim().ifBlank { "Фото" }, token, upload.path
                     )
                     remoteItems = remoteItems + memory
                     val options = BitmapFactory.Options().apply { inSampleSize = 3 }
@@ -110,7 +111,11 @@ internal fun MemoriesScreen(store: LocalStore) {
                         photoBitmaps = photoBitmaps + (memory.id to bitmap)
                     }
                     title = ""
-                    status = "Фото загружено в закрытое хранилище пары."
+                    status = if (upload.queued) {
+                        "Фото сохранено в защищённой очереди и загрузится после восстановления сети."
+                    } else {
+                        "Фото загружено в закрытое хранилище пары."
+                    }
                 } catch (error: Exception) {
                     status = error.message ?: "Не удалось загрузить фото."
                 } finally { loading = false }
@@ -166,9 +171,13 @@ internal fun MemoriesScreen(store: LocalStore) {
                                     remoteItems = remoteItems + item
                                     status = "Воспоминание сохранено для вашей пары."
                                 } catch (error: Exception) {
-                                    localItems = localItems + value
-                                    store.write("memories", localItems)
-                                    status = "Нет связи. Воспоминание сохранено локально."
+                                    if (error is QueuedOfflineException) {
+                                        status = "Воспоминание сохранено в защищённой очереди и отправится при восстановлении сети."
+                                    } else {
+                                        localItems = localItems + value
+                                        store.write("memories", localItems)
+                                        status = "Нет связи. Воспоминание сохранено локально."
+                                    }
                                 } finally { title = ""; loading = false }
                             }
                         } else {
