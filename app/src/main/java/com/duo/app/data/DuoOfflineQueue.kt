@@ -4,6 +4,8 @@ import android.content.Context
 import android.util.Base64
 import androidx.room.Dao
 import androidx.room.Database
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.Entity
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -39,7 +41,10 @@ data class PendingDuoOperation(
     val createdAtMillis: Long,
     val attempts: Int = 0,
     val lastError: String? = null,
-    val isPermanentFailure: Boolean = false
+    val isPermanentFailure: Boolean = false,
+    val operationType: String = "json",
+    val payloadBytes: ByteArray? = null,
+    val mimeType: String? = null
 )
 
 @Dao
@@ -69,11 +74,19 @@ interface DuoOutboxDao {
     suspend fun clearAll()
 }
 
-@Database(entities = [PendingDuoOperation::class], version = 1, exportSchema = false)
+@Database(entities = [PendingDuoOperation::class], version = 2, exportSchema = false)
 abstract class DuoOutboxDatabase : RoomDatabase() {
     abstract fun outbox(): DuoOutboxDao
 
     companion object {
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE duo_outbox ADD COLUMN operationType TEXT NOT NULL DEFAULT 'json'")
+                database.execSQL("ALTER TABLE duo_outbox ADD COLUMN payloadBytes BLOB")
+                database.execSQL("ALTER TABLE duo_outbox ADD COLUMN mimeType TEXT")
+            }
+        }
+
         @Volatile private var instance: DuoOutboxDatabase? = null
 
         fun get(context: Context): DuoOutboxDatabase = instance ?: synchronized(this) {
@@ -103,6 +116,7 @@ abstract class DuoOutboxDatabase : RoomDatabase() {
             val passphrase = SQLiteDatabase.getBytes(encoded.toCharArray())
             return Room.databaseBuilder(context, DuoOutboxDatabase::class.java, "duo_outbox.db")
                 .openHelperFactory(SupportFactory(passphrase))
+                .addMigrations(MIGRATION_1_2)
                 .build()
         }
     }
@@ -129,6 +143,34 @@ object DuoOfflineQueue {
         val appContext = context.applicationContext
         WorkManager.getInstance(appContext).cancelUniqueWork("duo-offline-outbox")
         withContext(Dispatchers.IO) { DuoOutboxDatabase.get(appContext).outbox().clearAll() }
+    }
+
+    suspend fun enqueuePhoto(
+        context: Context,
+        objectPath: String,
+        mimeType: String,
+        bytes: ByteArray
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (bytes.isEmpty() || bytes.size > 20 * 1024 * 1024) return@withContext false
+        val appContext = context.applicationContext
+        val ownerUserId = LocalStore(appContext).readText("supabase_user_id")
+        if (ownerUserId.isBlank()) return@withContext false
+
+        DuoOutboxDatabase.get(appContext).outbox().enqueue(
+            PendingDuoOperation(
+                operationId = UUID.randomUUID().toString(),
+                ownerUserId = ownerUserId,
+                path = objectPath,
+                payloadJson = "{}",
+                preferHeader = "",
+                createdAtMillis = System.currentTimeMillis(),
+                operationType = "photo_upload",
+                payloadBytes = bytes.copyOf(),
+                mimeType = mimeType
+            )
+        )
+        schedule(appContext)
+        true
     }
 
     suspend fun enqueue(
@@ -186,12 +228,23 @@ class DuoOutboxWorker(
                 continue
             }
             try {
-                SupabaseClient.replayQueuedRequest(
-                    operation.path,
-                    operation.payloadJson,
-                    operation.preferHeader,
-                    accessToken
-                )
+                if (operation.operationType == "photo_upload") {
+                    val bytes = operation.payloadBytes
+                        ?: throw IOException("Queued photo payload is missing")
+                    SupabaseClient.replayQueuedPhotoUpload(
+                        operation.path,
+                        operation.mimeType ?: "image/jpeg",
+                        bytes,
+                        accessToken
+                    )
+                } else {
+                    SupabaseClient.replayQueuedRequest(
+                        operation.path,
+                        operation.payloadJson,
+                        operation.preferHeader,
+                        accessToken
+                    )
+                }
                 dao.remove(operation.operationId)
             } catch (error: DuoHttpException) {
                 dao.recordFailure(operation.operationId, error.message ?: "HTTP ${error.statusCode}", permanent = error.statusCode != 401 && error.statusCode != 429 && error.statusCode < 500)
