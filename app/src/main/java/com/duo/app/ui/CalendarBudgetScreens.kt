@@ -15,11 +15,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.duo.app.data.LocalStore
 import com.duo.app.data.DuoEvent
+import com.duo.app.data.DuoInputRules
 import com.duo.app.data.DuoExpense
 import com.duo.app.data.SupabaseClient
 import kotlinx.coroutines.launch
-import java.math.BigDecimal
-import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -91,10 +90,7 @@ internal fun CalendarScreen(store: LocalStore, modifier: Modifier = Modifier) {
         Button(
             onClick = {
                 val value = title.trim()
-                val startsAt = runCatching {
-                    LocalDateTime.parse(dateTime, DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
-                        .atZone(ZoneId.systemDefault()).toInstant().toString()
-                }.getOrNull()
+                val startsAt = DuoInputRules.parseEventStart(dateTime)
                 if (value.isBlank() || startsAt == null) {
                     status = "Проверьте название и формат даты/времени."
                 } else if (pairId.isNotBlank() && userId.isNotBlank()) {
@@ -201,10 +197,8 @@ internal fun BudgetScreen(store: LocalStore, modifier: Modifier = Modifier) {
         OutlinedTextField(spentAt, { spentAt = it.take(10) }, modifier = Modifier.fillMaxWidth(), label = { Text("Дата · ГГГГ-ММ-ДД") }, singleLine = true)
         Button(
             onClick = {
-                val minor = runCatching {
-                    BigDecimal(amount.replace(',', '.')).movePointRight(2).setScale(0, RoundingMode.HALF_UP).longValueExact()
-                }.getOrNull()
-                val validDate = runCatching { LocalDate.parse(spentAt) }.isSuccess
+                val minor = DuoInputRules.parseAmountMinor(amount)
+                val validDate = DuoInputRules.isValidIsoDate(spentAt)
                 if (title.isBlank() || minor == null || minor <= 0 || !validDate) {
                     status = "Проверьте название, сумму и дату."
                 } else if (pairId.isNotBlank() && userId.isNotBlank()) {
