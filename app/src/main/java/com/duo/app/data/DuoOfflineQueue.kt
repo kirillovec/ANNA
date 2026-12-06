@@ -38,7 +38,8 @@ data class PendingDuoOperation(
     val preferHeader: String,
     val createdAtMillis: Long,
     val attempts: Int = 0,
-    val lastError: String? = null
+    val lastError: String? = null,
+    val isPermanentFailure: Boolean = false
 )
 
 @Dao
@@ -46,17 +47,20 @@ interface DuoOutboxDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun enqueue(operation: PendingDuoOperation)
 
-    @Query("SELECT * FROM duo_outbox ORDER BY createdAtMillis ASC LIMIT 50")
+    @Query("SELECT * FROM duo_outbox WHERE isPermanentFailure = 0 ORDER BY createdAtMillis ASC LIMIT 50")
     suspend fun pending(): List<PendingDuoOperation>
 
-    @Query("UPDATE duo_outbox SET attempts = attempts + 1, lastError = :error WHERE operationId = :id")
-    suspend fun recordFailure(id: String, error: String)
+    @Query("UPDATE duo_outbox SET attempts = attempts + 1, lastError = :error, isPermanentFailure = :permanent WHERE operationId = :id")
+    suspend fun recordFailure(id: String, error: String, permanent: Boolean)
 
     @Query("DELETE FROM duo_outbox WHERE operationId = :id")
     suspend fun remove(id: String)
 
-    @Query("SELECT COUNT(*) FROM duo_outbox")
-    suspend fun count(): Int
+    @Query("SELECT COUNT(*) FROM duo_outbox WHERE isPermanentFailure = 0")
+    suspend fun pendingCount(): Int
+
+    @Query("SELECT COUNT(*) FROM duo_outbox WHERE isPermanentFailure = 1")
+    suspend fun failedCount(): Int
 }
 
 @Database(entities = [PendingDuoOperation::class], version = 1, exportSchema = false)
@@ -128,7 +132,7 @@ object DuoOfflineQueue {
             .build()
         WorkManager.getInstance(appContext).enqueueUniqueWork(
             "duo-offline-outbox",
-            ExistingWorkPolicy.KEEP,
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
             work
         )
         true
@@ -155,13 +159,13 @@ class DuoOutboxWorker(
             }
             store.readText("supabase_access_token").takeIf { it.isNotBlank() }
         } catch (error: Exception) {
-            operations.forEach { dao.recordFailure(it.operationId, error.message ?: "Session refresh failed") }
+            operations.forEach { dao.recordFailure(it.operationId, error.message ?: "Session refresh failed", permanent = false) }
             return Result.retry()
         } ?: return Result.retry()
 
         for (operation in operations) {
             if (operation.ownerUserId != currentUserId || currentUserId.isBlank()) {
-                dao.recordFailure(operation.operationId, "Operation belongs to a different signed-in account")
+                dao.recordFailure(operation.operationId, "Operation belongs to a different signed-in account", permanent = true)
                 continue
             }
             try {
@@ -173,10 +177,10 @@ class DuoOutboxWorker(
                 )
                 dao.remove(operation.operationId)
             } catch (error: DuoHttpException) {
-                dao.recordFailure(operation.operationId, error.message ?: "HTTP ${error.statusCode}")
+                dao.recordFailure(operation.operationId, error.message ?: "HTTP ${error.statusCode}", permanent = error.statusCode !in 401..499)
                 if (error.statusCode == 401 || error.statusCode >= 500) return Result.retry()
             } catch (error: Exception) {
-                dao.recordFailure(operation.operationId, error.message ?: "Network request failed")
+                dao.recordFailure(operation.operationId, error.message ?: "Network request failed", permanent = false)
                 return Result.retry()
             }
         }
