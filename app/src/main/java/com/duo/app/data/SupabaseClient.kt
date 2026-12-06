@@ -630,7 +630,7 @@ object SupabaseClient {
                 }
                 response
             } catch (error: IOException) {
-                if (queueOnNetworkFailure && error !is DuoHttpException && !accessToken.isNullOrBlank()) {
+                if (queueOnNetworkFailure && !accessToken.isNullOrBlank() && (error !is DuoHttpException || error.statusCode == 401 || error.statusCode == 429 || error.statusCode >= 500)) {
                     val queued = runCatching {
                         DuoOfflineQueue.enqueue(
                             com.duo.app.DuoApplication.appContext,
