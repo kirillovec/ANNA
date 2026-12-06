@@ -73,7 +73,7 @@
       const email = document.querySelector("#email").value.trim();
       const { error } = await supabase.auth.signInWithOtp({
         email,
-        options: { emailRedirectTo: window.location.href }
+        options: { emailRedirectTo: window.location.href, shouldCreateUser: false }
       });
       send.disabled = false;
       message.textContent = error
