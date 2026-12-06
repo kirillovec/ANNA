@@ -72,6 +72,9 @@ interface DuoOutboxDao {
     @Query("SELECT COUNT(*) FROM duo_outbox")
     suspend fun totalCount(): Int
 
+    @Query("SELECT COALESCE(SUM(length(payloadBytes)), 0) FROM duo_outbox WHERE operationType = 'photo_upload'")
+    suspend fun queuedPhotoBytes(): Long
+
     @Query("DELETE FROM duo_outbox WHERE isPermanentFailure = 1")
     suspend fun clearPermanentFailures()
 
@@ -164,8 +167,10 @@ object DuoOfflineQueue {
         val appContext = context.applicationContext
         val ownerUserId = LocalStore(appContext).readText("supabase_user_id")
         if (ownerUserId.isBlank()) return@withContext false
+        val dao = DuoOutboxDatabase.get(appContext).outbox()
+        if (dao.queuedPhotoBytes() + bytes.size > 200L * 1024L * 1024L) return@withContext false
 
-        DuoOutboxDatabase.get(appContext).outbox().enqueue(
+        dao.enqueue(
             PendingDuoOperation(
                 operationId = UUID.randomUUID().toString(),
                 ownerUserId = ownerUserId,
