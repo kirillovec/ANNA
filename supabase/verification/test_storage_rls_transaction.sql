@@ -27,14 +27,13 @@ declare
 begin
   perform set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
 
-  insert into storage.objects(bucket_id,name,owner,owner_id,metadata,path_tokens)
+  insert into storage.objects(bucket_id,name,owner,owner_id,metadata)
   values (
     'duo-private',
     object_name,
     '11111111-1111-4111-8111-111111111111',
     '11111111-1111-4111-8111-111111111111',
-    '{"mimetype":"image/jpeg","size":1}'::jsonb,
-    string_to_array(object_name,'/')
+    '{"mimetype":"image/jpeg","size":1}'::jsonb
   );
 
   begin
@@ -44,8 +43,7 @@ begin
       '44444444-4444-4444-8444-444444444444/22222222-2222-4222-8222-222222222222/spoof.jpg',
       '11111111-1111-4111-8111-111111111111',
       '11111111-1111-4111-8111-111111111111',
-      '{"mimetype":"image/jpeg","size":1}'::jsonb,
-      array['44444444-4444-4444-8444-444444444444','22222222-2222-4222-8222-222222222222','spoof.jpg']
+      '{"mimetype":"image/jpeg","size":1}'::jsonb
     );
     raise exception 'RLS allowed upload into another member folder';
   exception when insufficient_privilege then
@@ -80,8 +78,7 @@ begin
       '44444444-4444-4444-8444-444444444444/33333333-3333-4333-8333-333333333333/outsider.jpg',
       '33333333-3333-4333-8333-333333333333',
       '33333333-3333-4333-8333-333333333333',
-      '{"mimetype":"image/jpeg","size":1}'::jsonb,
-      array['44444444-4444-4444-8444-444444444444','33333333-3333-4333-8333-333333333333','outsider.jpg']
+      '{"mimetype":"image/jpeg","size":1}'::jsonb
     );
     raise exception 'RLS allowed unrelated account upload into pair folder';
   exception when insufficient_privilege then
