@@ -24,6 +24,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.duo.app.data.DuoAuthSession
+import com.duo.app.data.DuoInputRules
 import com.duo.app.data.LocalStore
 import com.duo.app.data.SupabaseClient
 import kotlinx.coroutines.launch
@@ -189,7 +190,7 @@ internal fun PairingScreen(store: LocalStore, onBack: () -> Unit) {
                     Text("Принять приглашение", style = MaterialTheme.typography.titleMedium)
                     OutlinedTextField(
                         value = inviteCode,
-                        onValueChange = { inviteCode = it.uppercase().filter { ch -> ch.isLetterOrDigit() }.take(10) },
+                        onValueChange = { inviteCode = DuoInputRules.sanitizeInviteCode(it) },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Код из 10 символов") },
                         singleLine = true
@@ -209,7 +210,7 @@ internal fun PairingScreen(store: LocalStore, onBack: () -> Unit) {
                                 } finally { loading = false }
                             }
                         },
-                        enabled = !loading && inviteCode.length == 10,
+                        enabled = !loading && DuoInputRules.isValidInviteCode(inviteCode),
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Подключиться по коду") }
                     TextButton(onClick = {
