@@ -34,15 +34,22 @@ Related issue: #1
 
 - [ ] `ANDROID_KEYSTORE_*` secrets configured
 - [ ] Manual dispatch of `release.yml` produces signed APK + AAB
-- [ ] versionCode / versionName bumped
-- [ ] Privacy Policy ready
-- [ ] Account deletion path documented
+- [ ] `compileSdk` / `targetSdk` set to API 36 or higher for new Play submissions (2026-08-31 requirement)
+- [ ] versionCode / versionName bumped for the actual release candidate
+- [ ] Public, non-editable Privacy Policy URL linked in app and Play Console
+- [ ] Data Safety and account/data deletion declarations completed accurately
+- [ ] In-app cloud-account deletion implemented and tested
+- [ ] External account/data deletion request URL is live and linked in Play Console
+- [ ] Shared-pair data retention/deletion semantics documented and implemented
+- [ ] Complete cloud export or accurate local-only export disclosure
 - [ ] Debug APK artifact still builds on every push
 
 ## Security
 
 - [ ] No secrets in source or public artifacts
 - [ ] ProGuard/R8 rules verified for release
+- [ ] Two paired test accounts + one unrelated account pass table and private Storage isolation tests
+- [ ] Real-device QA completed on at least two Android devices
 - [ ] Keystore backed up offline
 
 ---
