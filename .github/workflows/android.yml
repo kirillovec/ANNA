@@ -58,10 +58,10 @@ jobs:
           # GitHub's Linux hosted VM has no KVM; opt in to QEMU TCG software CPU emulation.
           ANDROID_I_WANT_MY_TCG: "yes"
         with:
-          api-level: 36
+          api-level: 35
           target: google_apis
           arch: x86_64
-          cores: 4
+          cores: 2
           emulator-boot-timeout: 1200
           disable-linux-hw-accel: true
           disable-animations: true
