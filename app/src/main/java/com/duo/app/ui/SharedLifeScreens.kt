@@ -36,6 +36,7 @@ import com.duo.app.data.DuoTask
 import com.duo.app.data.DuoWish
 import com.duo.app.data.LocalStore
 import com.duo.app.data.SupabaseClient
+import com.duo.app.data.QueuedOfflineException
 import kotlinx.coroutines.launch
 
 @Composable
@@ -138,9 +139,13 @@ internal fun ShoppingScreen(store: LocalStore, modifier: Modifier = Modifier) {
                                     remoteItems = remoteItems + item
                                     status = "Добавлено в общий список."
                                 } catch (error: Exception) {
-                                    localItems = localItems + value
-                                    store.write("shopping", localItems)
-                                    status = "Нет связи. Покупка сохранена локально."
+                                    if (error is QueuedOfflineException) {
+                                        status = "Покупка сохранена в защищённой очереди."
+                                    } else {
+                                        localItems = localItems + value
+                                        store.write("shopping", localItems)
+                                        status = "Нет связи. Покупка сохранена локально."
+                                    }
                                 } finally {
                                     draft = ""
                                     loading = false
@@ -280,9 +285,13 @@ internal fun TasksScreen(store: LocalStore, modifier: Modifier = Modifier) {
                                     remoteTasks = remoteTasks + task
                                     status = "Задача добавлена в общее пространство."
                                 } catch (error: Exception) {
-                                    localTasks = localTasks + value
-                                    store.write("tasks", localTasks)
-                                    status = "Нет связи. Дело сохранено локально."
+                                    if (error is QueuedOfflineException) {
+                                        status = "Задача сохранена в защищённой очереди."
+                                    } else {
+                                        localTasks = localTasks + value
+                                        store.write("tasks", localTasks)
+                                        status = "Нет связи. Дело сохранено локально."
+                                    }
                                 } finally {
                                     draft = ""
                                     loading = false
