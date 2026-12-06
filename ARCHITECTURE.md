@@ -15,7 +15,7 @@ When Supabase URL and publishable/anon key are configured and migrations are app
 
 Cloud export streams pair-scoped records and private memory photos into a ZIP. Authenticated account deletion calls a server-side Edge Function. The Edge Function is in the repository but must be deployed to the intended staging project and tested with Auth + Storage before release.
 
-Reads refresh manually. There are no realtime subscriptions. The Room/WorkManager outbox retries JSON/PostgREST inserts and idempotent completion RPCs. It does not yet queue photo uploads or deletes, cache reads for offline use, or resolve simultaneous edits. Sign-out and cloud-account deletion are blocked while queued writes remain.
+Reads refresh manually. There are no realtime subscriptions. The Room/WorkManager outbox retries JSON/PostgREST inserts and idempotent completion RPCs. It queues private photo uploads (up to 20 MiB each), but does not yet queue deletes, cache reads for offline use, or resolve simultaneous edits. Sign-out and cloud-account deletion are blocked while queued writes remain.
 
 ## Data ownership and isolation
 
@@ -32,6 +32,7 @@ Reads refresh manually. There are no realtime subscriptions. The Room/WorkManage
 - Operations are stored in SQLCipher-encrypted Room with stable operation IDs, account ownership, request path, JSON payload and retry metadata.
 - WorkManager requires network connectivity and uses exponential backoff.
 - JSON inserts use stable record IDs and conflict-safe PostgREST requests; completion RPCs are idempotent state assignments.
+- Private photo uploads are stored as encrypted Room BLOB payloads and replayed with Storage upsert semantics to make uncertain retries idempotent.
 - The worker refuses to replay an operation under a different account.
 - The queue resumes after process restart. Sign-out and cloud-account deletion are blocked while queued operations remain, preventing silent loss.
 - Permanent failures remain visible in the failed count; user-facing recovery/discard controls are still incomplete.
