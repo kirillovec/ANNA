@@ -26,6 +26,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+      - name: Refuse to publish incomplete legal pages
+        run: |
+          if grep -Eq "REPLACE_WITH_|\\[УКАЗАТЬ|\\[ЮРИДИЧЕСКОЕ|\\[EMAIL|\\[ПОЧТОВЫЙ|\\[ЗАПОЛНИТЬ" docs/privacy-policy.html docs/account-deletion.html; then
+            echo "::error::Complete legal contacts, Supabase URL and publishable key before deploying public pages."
+            exit 1
+          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
