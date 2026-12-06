@@ -113,7 +113,7 @@ abstract class DuoOutboxDatabase : RoomDatabase() {
     abstract fun cache(): DuoCacheDao
 
     companion object {
-        private val MIGRATION_1_2 = object : Migration(1, 2) {
+        internal val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL("ALTER TABLE duo_outbox ADD COLUMN operationType TEXT NOT NULL DEFAULT 'json'")
                 database.execSQL("ALTER TABLE duo_outbox ADD COLUMN payloadBytes BLOB")
@@ -121,7 +121,7 @@ abstract class DuoOutboxDatabase : RoomDatabase() {
             }
         }
 
-        private val MIGRATION_2_3 = object : Migration(2, 3) {
+        internal val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL(
                     "CREATE TABLE IF NOT EXISTS duo_cache (" +
@@ -142,6 +142,7 @@ abstract class DuoOutboxDatabase : RoomDatabase() {
         }
 
         private fun build(context: Context): DuoOutboxDatabase {
+            SQLiteDatabase.loadLibs(context)
             val masterKey = MasterKey.Builder(context)
                 .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
                 .build()
