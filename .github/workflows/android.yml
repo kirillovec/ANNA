@@ -35,12 +35,14 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "8.14.4"
-      - name: Install Android 16 platform and build tools (API 36)
+      - name: Install Android 16 platform, build tools and test emulator (API 36/35)
+        shell: bash
         run: |
+          set -euo pipefail
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
           test -x "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null || true
-          "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;35.0.0"
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;35.0.0" "emulator" "system-images;android-35;aosp_atd;x86_64"
       - name: Run unit tests
         run: gradle --no-daemon --stacktrace :app:testDebugUnitTest
       - name: Audit release dependencies for common ads and analytics SDKs
@@ -53,19 +55,50 @@ jobs:
             echo "No common advertising or analytics SDK markers found in releaseRuntimeClasspath."
           fi
       - name: Run SQLCipher Room migration instrumentation tests
-        uses: reactivecircus/android-emulator-runner@v2
+        shell: bash
         env:
-          # GitHub's Linux hosted VM has no KVM; opt in to QEMU TCG software CPU emulation.
-          ANDROID_I_WANT_MY_TCG: "yes"
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          cores: 2
-          emulator-boot-timeout: 1200
-          disable-linux-hw-accel: true
-          disable-animations: true
-          script: gradle --no-daemon --stacktrace :app:connectedDebugAndroidTest || (adb logcat -d -v threadtime > "$RUNNER_TEMP/android-test-logcat.txt"; exit 1)
+          ANDROID_SERIAL: emulator-5554
+        run: |
+          set -euo pipefail
+          AVDMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name avdmanager | sort | tail -n 1)"
+          printf 'no\n' | "$AVDMANAGER" create avd --force --name anna-ci --package "system-images;android-35;aosp_atd;x86_64" --device pixel_2
+          printf '\nhw.cpu.ncore=2\nhw.ramSize=4096\n' >> "$HOME/.android/avd/anna-ci.avd/config.ini"
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -port 5554 -avd anna-ci -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel off -no-metrics > "$RUNNER_TEMP/emulator-console.log" 2>&1 &
+          EMULATOR_PID=$!
+          cleanup() {
+            adb -s "$ANDROID_SERIAL" logcat -d -v threadtime > "$RUNNER_TEMP/android-test-logcat.txt" 2>/dev/null || true
+            adb -s "$ANDROID_SERIAL" emu kill >/dev/null 2>&1 || true
+            wait "$EMULATOR_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          adb -s "$ANDROID_SERIAL" wait-for-device
+          booted=false
+          for _ in $(seq 1 600); do
+            if [ "$(adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
+              booted=true
+              break
+            fi
+            sleep 2
+          done
+          if [ "$booted" != true ]; then
+            echo "Emulator did not finish booting within 20 minutes."
+            cat "$RUNNER_TEMP/emulator-console.log"
+            exit 1
+          fi
+          input_ready=false
+          for _ in $(seq 1 90); do
+            if adb -s "$ANDROID_SERIAL" shell service check input 2>&1 | grep -q "found"; then
+              input_ready=true
+              break
+            fi
+            sleep 2
+          done
+          if [ "$input_ready" != true ]; then
+            echo "Android input service did not become ready."
+            exit 1
+          fi
+          gradle --no-daemon --stacktrace :app:connectedDebugAndroidTest
       - name: Upload Android test diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -75,6 +108,7 @@ jobs:
             app/build/reports/androidTests/connected/debug/**
             app/build/outputs/androidTest-results/connected/**
             ${{ runner.temp }}/android-test-logcat.txt
+            ${{ runner.temp }}/emulator-console.log
           if-no-files-found: warn
           retention-days: 7
       - name: Build debug APK
