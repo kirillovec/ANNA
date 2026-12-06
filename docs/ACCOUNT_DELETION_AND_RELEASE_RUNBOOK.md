@@ -85,10 +85,10 @@ Use a dedicated release keystore, protect an offline backup, and enroll in Play 
 Use two separate Android devices and two distinct accounts:
 - Pair A and B using an invite code.
 - Send messages both directions; create a memory with a photo; add/complete tasks and shopping; create events and expenses; record mood, wishes and answers.
-- Put device A in airplane mode, add several supported queued changes, force-stop the app, restore connectivity, and confirm the outbox drains exactly once.
-- Repeat on device B and verify both devices converge after refresh/restart.
+- Put device A in airplane mode, add supported queued writes and delete a task/shopping item/wish/event, force-stop the app, reopen offline and confirm cached shared lists hide pending deletions; restore connectivity and confirm the outbox drains exactly once.
+- Repeat on device B and verify both devices converge after refresh/restart. Simultaneously edit the same record on both devices and confirm the documented last-write-wins behavior; record the fact that the later server-committed update prevails.
 - Confirm an unrelated account C cannot read or modify pair data or fetch its private photos.
 - Delete A and verify B retains the pair and shared content; then delete B and verify final cleanup.
 - Test token expiry/refresh, sign-out with queued operations, process death, low storage, and failed photo upload.
 
-The Room/WorkManager queue covers JSON/PostgREST inserts, idempotent completion RPCs, and private photo uploads (up to 20 MiB per photo). Deletion of existing records, cached offline reads, and simultaneous-edit conflict resolution remain out of scope. The rollback-only RLS fixture is at `supabase/verification/test_rls_access_transaction.sql`; the private RPC fixture is at `supabase/verification/test_private_rpc_transaction.sql`. The app now blocks sign-out and cloud-account deletion while queued changes remain, to avoid silently discarding unsynced operations.
+The Room/WorkManager queue covers JSON/PostgREST writes, idempotent completion RPCs, private photo uploads (up to 20 MiB per photo), and deletes for tasks, events, shopping items and wishes. Shared list reads use an account/pair-scoped SQLCipher cache; pending delete tombstones remain hidden across process restarts. Concurrent edits use last successful server-write order; no field-level merge or conflict prompt exists, and a delayed offline update may overwrite a newer partner change. The rollback-only RLS fixture is at `supabase/verification/test_rls_access_transaction.sql`; the private RPC fixture is at `supabase/verification/test_private_rpc_transaction.sql`. The app now blocks sign-out and cloud-account deletion while queued changes remain, to avoid silently discarding unsynced operations.
