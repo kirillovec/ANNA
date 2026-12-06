@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.sp
 internal fun HomeScreen(
     onPair: () -> Unit,
     onSettings: () -> Unit,
-    pairConnected: Boolean,
+    pairExists: Boolean,
     messages: Int,
     memories: Int,
     tasks: Int,
@@ -57,7 +57,7 @@ internal fun HomeScreen(
                     Text("ВАШЕ ПРОСТРАНСТВО", color = Color(0xFFC9B7FF), fontSize = 11.sp, letterSpacing = 2.sp)
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        if (pairConnected) "Ваше пространство подключено" else "Создайте ваше пространство вдвоём",
+                        if (pairExists) "Ваше пространство создано" else "Создайте ваше пространство вдвоём",
                         fontSize = 21.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -71,7 +71,7 @@ internal fun HomeScreen(
                     OutlinedButton(onClick = onPair, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Rounded.QrCode2, null)
                         Spacer(Modifier.width(8.dp))
-                        Text(if (pairConnected) "Управлять подключением" else "Подключить второго")
+                        Text(if (pairExists) "Управлять подключением" else "Подключить второго")
                     }
                 }
             }
@@ -86,7 +86,7 @@ internal fun HomeScreen(
         item {
             SectionCard(
                 "Приватность",
-                "При настроенном Supabase чат, воспоминания, задачи, покупки и желания доступны обоим участникам. Фото, календарь и бюджет ещё не подключены.",
+                "При настроенном Supabase чат, воспоминания, фото, задачи, покупки, календарь, расходы и желания синхронизируются между участниками.",
                 Icons.Rounded.Lock
             )
         }
