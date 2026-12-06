@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -39,6 +40,7 @@ internal fun CalendarScreen(store: LocalStore, modifier: Modifier = Modifier) {
     }
     var status by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
+    var deleteEventId by remember { mutableStateOf<String?>(null) }
     val pairId = store.readText("supabase_pair_id")
     val userId = store.readText("supabase_user_id")
     val scope = rememberCoroutineScope()
@@ -126,9 +128,14 @@ internal fun CalendarScreen(store: LocalStore, modifier: Modifier = Modifier) {
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             itemsIndexed(remoteEvents) { _, event ->
                 Card(colors = CardDefaults.cardColors(containerColor = calendarPanel), shape = RoundedCornerShape(14.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                        Text(event.title)
-                        Text(event.startsAt.replace("T", " ").take(16), color = calendarMuted, fontSize = 11.sp)
+                    Row(Modifier.fillMaxWidth().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(vertical = 14.dp)) {
+                            Text(event.title)
+                            Text(event.startsAt.replace("T", " ").take(16), color = calendarMuted, fontSize = 11.sp)
+                        }
+                        IconButton(onClick = { deleteEventId = event.id }, enabled = !loading) {
+                            Icon(Icons.Rounded.Delete, contentDescription = "Удалить событие")
+                        }
                     }
                 }
             }
@@ -138,6 +145,29 @@ internal fun CalendarScreen(store: LocalStore, modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
+    deleteEventId?.let { eventId ->
+        ConfirmDeleteDialog(
+            title = "Удалить событие?",
+            message = "Событие будет удалено из общего календаря пары.",
+            onDismiss = { deleteEventId = null },
+            onConfirm = {
+                deleteEventId = null
+                scope.launch {
+                    loading = true
+                    try {
+                        SupabaseClient.deleteEvent(eventId, activeToken())
+                        remoteEvents = remoteEvents.filterNot { it.id == eventId }
+                        status = "Событие удалено."
+                    } catch (error: Exception) {
+                        if (error is QueuedOfflineException) {
+                            remoteEvents = remoteEvents.filterNot { it.id == eventId }
+                            status = "Удаление события сохранено в защищённой очереди."
+                        } else status = error.message ?: "Не удалось удалить событие."
+                    } finally { loading = false }
+                }
+            }
+        )
     }
 }
 
