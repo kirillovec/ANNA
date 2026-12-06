@@ -36,7 +36,8 @@ data class DuoMessage(
     val createdAt: String
 )
 
-data class DuoMemory(val id: String, val title: String, val note: String, val mediaPath: String?, val createdAt: String)\ndata class DuoPhotoUploadResult(val path: String, val queued: Boolean)
+data class DuoMemory(val id: String, val title: String, val note: String, val mediaPath: String?, val createdAt: String)
+data class DuoPhotoUploadResult(val path: String, val queued: Boolean)
 data class DuoTask(val id: String, val title: String, val details: String, val done: Boolean, val createdAt: String)
 data class DuoWish(val id: String, val title: String, val done: Boolean, val createdAt: String)
 data class DuoMood(val id: String, val userId: String, val mood: Int, val note: String, val createdAt: String)
