@@ -1,54 +1,55 @@
 # DUO — Android app for two
 
-A private, Android-first shared space for two people. Built with Kotlin and Jetpack Compose, with a dark premium visual direction.
+A private, Android-first shared space for two people. Built with Kotlin and Jetpack Compose.
 
 **License:** [MIT](LICENSE)  
-**Current version:** 0.7.0 (release candidate; not yet approved for public release)  
+**Current version:** 0.7.0 release candidate — not approved for public release  
 **Roadmap:** [ROADMAP.md](ROADMAP.md)  
 **Release checklist:** [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md)
 
-## Included in this repository
+## Included
 
 - Five-section app shell: Home, Chat, Memories, Shared Life, and Closer.
-- Encrypted local-first storage for chat fallback, memories, tasks, shopping, mood and wishes.
-- Supabase email registration/login, one-time pair invitations with a QR code, and initial REST sync for chat, memories, tasks, shopping, mood and wishes when the backend is configured.
-- Encrypted local storage using AndroidX Security Crypto / Android Keystore, including migration from the earlier plaintext local store.
-- Settings screen with text export and confirmed local-data deletion.
-- Pairing flow with real Supabase authentication and invitation RPCs; it never generates fake invitation codes.
-- Android Gradle project and GitHub Actions workflow that builds a debug APK and uploads it as the `DUO-debug-apk` artifact.
+- Encrypted local preferences backed by Android Keystore.
+- Supabase email registration/login and one-time pair invitations with QR.
+- Shared chat, memories, tasks, shopping, events, expenses, mood, wishes and answers.
+- Private Supabase Storage for memory photos.
+- Separate local-data and cloud ZIP export.
+- In-app cloud-account deletion with partner-preserving anonymization.
+- SQLCipher-encrypted Room outbox and WorkManager retries for supported JSON writes and completion RPCs.
+- Android CI that runs unit tests, builds an API 36 debug APK and uploads the artifact.
 
 ## Current limitations
 
-Version 0.6.0 is a local-first MVP, not a finished production app. Local records and auth tokens are encrypted on-device. Supabase email registration/login, pair invitations with QR display, and basic shared operations for chat, memories, tasks, shopping, mood, wishes, calendar events and expenses are wired in the Android client. They require a provisioned Supabase project, applied migrations, and the two public client settings as GitHub Actions secrets. Chat and list refresh is manual; realtime subscriptions and automatic offline retry are not implemented. Photo selection and private Supabase Storage upload/download are implemented in the client but require a configured backend. Relationship games, realtime subscriptions, automatic offline retry, and push notifications remain unimplemented.
+This is a release candidate, not a finished production release. The connected Supabase project has migrations 0001–0012 applied; the backend schema/RLS smoke verification and transaction-wrapped account-deletion fixture test passed. The project currently reports zero app records. The project is not yet confirmed as the intended staging environment, and the deletion Edge Function has not been deployed.
 
-See **[ROADMAP.md](ROADMAP.md)** for the prioritized path to 0.7.0 and 1.0.0.
+Cloud export is implemented as a ZIP containing pair-scoped records and private memory photos, but needs staging tests with production-like data and missing media. Offline retry currently covers JSON/PostgREST inserts and completion RPCs; it does not yet queue photo uploads or deletes, cache reads for offline use, or resolve simultaneous edits. Reads refresh manually; realtime subscriptions and push notifications are not implemented.
+
+The external deletion page and privacy policy are prepared but intentionally not published while legal contact, retention, age-group, Supabase and Auth redirect fields remain incomplete. The signed AAB has not been built. Physical two-device acceptance testing remains open.
 
 ## Build
 
 Open the project in Android Studio (Ladybug or newer), sync Gradle, and run the `app` configuration.
 
-Every push to `main` or `master` runs the Android CI workflow. On success, download the `DUO-debug-apk` artifact from the Actions run. This debug APK is for testing; a signed release APK requires a release keystore.
+The Android CI workflow runs unit tests and assembles a debug APK. This debug artifact is for testing; it is not a signed Play release.
 
 ## Backend security
 
-The Android client uses only a Supabase publishable/anon key. Row Level Security is the data-access boundary. Never embed a Supabase service-role key in the APK.
+The Android client uses only a Supabase publishable/anon key. Row Level Security is the data-access boundary. The account-deletion RPC and durable Storage-cleanup queue are restricted to `service_role`. Never embed a Supabase service-role key in the APK.
 
-## Backend foundation
+## Backend migrations
 
-The repository includes:
-- `supabase/migrations/0001`–`0008`: schema, pair membership, one-time invite RPCs, shared content tables, RLS policies, private media bucket, and hardening grants.
-- `SUPABASE_SETUP.md`: project setup and client-key safety instructions.
-- `ARCHITECTURE.md`: target architecture and offline-sync/security boundaries.
-
-The migrations are committed but **have not been applied to a live Supabase project or tested against a provisioned database**. Follow the setup guide to activate account, pairing, and shared-data flows.
+The repository includes `supabase/migrations/0001`–`0012` for schema, pair membership, one-time invitations, shared content, RLS, private media, grants and account deletion. See [SUPABASE_SETUP.md](SUPABASE_SETUP.md), [ARCHITECTURE.md](ARCHITECTURE.md), and the [account-deletion runbook](docs/ACCOUNT_DELETION_AND_RELEASE_RUNBOOK.md).
 
 ## Release signing
 
-A separate `Android Release` workflow builds a signed APK and AAB when manually dispatched or when a `v*` tag is pushed. Configure these repository Actions secrets first:
+The `Android Release` workflow builds a signed APK and AAB when manually dispatched or when a `v*` tag is pushed. It requires these repository Actions secrets:
 
-- `ANDROID_KEYSTORE_BASE64` — base64-encoded JKS/PKCS12 signing keystore.
-- `ANDROID_KEY_ALIAS` — key alias.
-- `ANDROID_KEYSTORE_PASSWORD` — keystore password.
-- `ANDROID_KEY_PASSWORD` — key password.
+- `ANDROID_KEYSTORE_BASE64`
+- `ANDROID_KEY_ALIAS`
+- `ANDROID_KEYSTORE_PASSWORD`
+- `ANDROID_KEY_PASSWORD`
+- `SUPABASE_URL`
+- `SUPABASE_PUBLISHABLE_KEY`
 
 Keep the keystore and passwords in a secure password manager and a protected backup. Do not commit the keystore or place it in a public artifact.
