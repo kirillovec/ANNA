@@ -72,6 +72,7 @@ internal fun ShoppingScreen(store: LocalStore, modifier: Modifier = Modifier) {
     var draft by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
+    var deleteItemId by remember { mutableStateOf<String?>(null) }
     val pairId = store.readText("supabase_pair_id")
     val userId = store.readText("supabase_user_id")
     val scope = rememberCoroutineScope()
@@ -186,6 +187,9 @@ internal fun ShoppingScreen(store: LocalStore, modifier: Modifier = Modifier) {
                                 Icon(Icons.Rounded.CheckCircle, contentDescription = "Отметить купленным")
                             }
                         }
+                        IconButton(onClick = { deleteItemId = item.id }, enabled = !loading) {
+                            Icon(Icons.Rounded.Delete, contentDescription = "Удалить покупку")
+                        }
                     }
                 }
             }
@@ -205,6 +209,29 @@ internal fun ShoppingScreen(store: LocalStore, modifier: Modifier = Modifier) {
             }
         }
     }
+    deleteItemId?.let { itemId ->
+        ConfirmDeleteDialog(
+            title = "Удалить покупку?",
+            message = "Покупка будет удалена у обоих участников пары.",
+            onDismiss = { deleteItemId = null },
+            onConfirm = {
+                deleteItemId = null
+                scope.launch {
+                    loading = true
+                    try {
+                        SupabaseClient.deleteShoppingItem(itemId, activeToken())
+                        remoteItems = remoteItems.filterNot { it.id == itemId }
+                        status = "Покупка удалена."
+                    } catch (error: Exception) {
+                        if (error is QueuedOfflineException) {
+                            remoteItems = remoteItems.filterNot { it.id == itemId }
+                            status = "Удаление покупки сохранено в защищённой очереди."
+                        } else status = error.message ?: "Не удалось удалить покупку."
+                    } finally { loading = false }
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -214,6 +241,7 @@ internal fun TasksScreen(store: LocalStore, modifier: Modifier = Modifier) {
     var draft by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
+    var deleteTaskId by remember { mutableStateOf<String?>(null) }
     val pairId = store.readText("supabase_pair_id")
     val userId = store.readText("supabase_user_id")
     val scope = rememberCoroutineScope()
@@ -333,6 +361,9 @@ internal fun TasksScreen(store: LocalStore, modifier: Modifier = Modifier) {
                                 Icon(Icons.Rounded.CheckCircle, contentDescription = "Отметить выполненным")
                             }
                         }
+                        IconButton(onClick = { deleteTaskId = task.id }, enabled = !loading) {
+                            Icon(Icons.Rounded.Delete, contentDescription = "Удалить задачу")
+                        }
                     }
                 }
             }
@@ -352,5 +383,28 @@ internal fun TasksScreen(store: LocalStore, modifier: Modifier = Modifier) {
             }
         }
         Text("Календарь, покупки и бюджет — следующие разделы для синхронизации.", color = muted, fontSize = 12.sp)
+    }
+    deleteTaskId?.let { taskId ->
+        ConfirmDeleteDialog(
+            title = "Удалить задачу?",
+            message = "Задача будет удалена у обоих участников пары.",
+            onDismiss = { deleteTaskId = null },
+            onConfirm = {
+                deleteTaskId = null
+                scope.launch {
+                    loading = true
+                    try {
+                        SupabaseClient.deleteTask(taskId, activeToken())
+                        remoteTasks = remoteTasks.filterNot { it.id == taskId }
+                        status = "Задача удалена."
+                    } catch (error: Exception) {
+                        if (error is QueuedOfflineException) {
+                            remoteTasks = remoteTasks.filterNot { it.id == taskId }
+                            status = "Удаление задачи сохранено в защищённой очереди."
+                        } else status = error.message ?: "Не удалось удалить задачу."
+                    } finally { loading = false }
+                }
+            }
+        )
     }
 }
