@@ -199,6 +199,11 @@ internal fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
                             loading = true
                             status = "Удаляем аккаунт и связанные данные…"
                             try {
+                                val queued = DuoOutboxDatabase.get(context).outbox().totalCount()
+                                if (queued > 0) {
+                                    status = "Сначала дождитесь синхронизации: в защищённой очереди осталось $queued изменений. Экспортируйте нужные данные и повторите удаление после отправки очереди."
+                                    return@launch
+                                }
                                 val token = freshAccessToken()
                                 SupabaseClient.deleteCloudAccount(token)
                                 DuoOfflineQueue.clear(context)
