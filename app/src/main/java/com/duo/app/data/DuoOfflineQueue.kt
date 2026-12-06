@@ -260,6 +260,26 @@ object DuoOfflineQueue {
         true
     }
 
+    suspend fun enqueueDelete(context: Context, path: String): Boolean = withContext(Dispatchers.IO) {
+        val appContext = context.applicationContext
+        val ownerUserId = LocalStore(appContext).readText("supabase_user_id")
+        if (ownerUserId.isBlank()) return@withContext false
+
+        DuoOutboxDatabase.get(appContext).outbox().enqueue(
+            PendingDuoOperation(
+                operationId = UUID.randomUUID().toString(),
+                ownerUserId = ownerUserId,
+                path = path,
+                payloadJson = "{}",
+                preferHeader = "return=minimal",
+                createdAtMillis = System.currentTimeMillis(),
+                operationType = "delete"
+            )
+        )
+        schedule(appContext)
+        true
+    }
+
     suspend fun enqueue(
         context: Context,
         path: String,
@@ -328,17 +348,19 @@ class DuoOutboxWorker(
                 continue
             }
             try {
-                if (operation.operationType == "photo_upload") {
-                    val bytes = operation.payloadBytes
-                        ?: throw IOException("Queued photo payload is missing")
-                    SupabaseClient.replayQueuedPhotoUpload(
-                        operation.path,
-                        operation.mimeType ?: "image/jpeg",
-                        bytes,
-                        accessToken
-                    )
-                } else {
-                    SupabaseClient.replayQueuedRequest(
+                when (operation.operationType) {
+                    "photo_upload" -> {
+                        val bytes = operation.payloadBytes
+                            ?: throw IOException("Queued photo payload is missing")
+                        SupabaseClient.replayQueuedPhotoUpload(
+                            operation.path,
+                            operation.mimeType ?: "image/jpeg",
+                            bytes,
+                            accessToken
+                        )
+                    }
+                    "delete" -> SupabaseClient.replayQueuedDeleteRequest(operation.path, accessToken)
+                    else -> SupabaseClient.replayQueuedRequest(
                         operation.path,
                         operation.payloadJson,
                         operation.preferHeader,
