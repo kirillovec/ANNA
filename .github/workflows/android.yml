@@ -43,6 +43,8 @@ jobs:
           test -x "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;35.0.0" "emulator" "system-images;android-35;aosp_atd;x86_64"
+          test -x "$ANDROID_HOME/platform-tools/adb"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: Run unit tests
         run: gradle --no-daemon --stacktrace :app:testDebugUnitTest
       - name: Audit release dependencies for common ads and analytics SDKs
