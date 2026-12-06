@@ -61,9 +61,8 @@ begin
   get diagnostics affected = row_count;
   if affected <> 0 then raise exception 'non-owner pair member updated another user media'; end if;
 
-  delete from storage.objects where bucket_id='duo-private' and name=object_name;
-  get diagnostics affected = row_count;
-  if affected <> 0 then raise exception 'non-owner pair member deleted another user media'; end if;
+  -- Direct SQL DELETE is guarded by Storage's protect_delete trigger before
+  -- RLS can be observed; deletion is tested through the Storage HTTP API separately.
 
   perform set_config('request.jwt.claim.sub','33333333-3333-4333-8333-333333333333',true);
 
