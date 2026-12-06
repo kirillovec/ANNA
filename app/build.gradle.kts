@@ -13,6 +13,7 @@ android {
         targetSdk = 36
         versionCode = 7
         versionName = "0.7.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         val supabaseUrl = providers.gradleProperty("SUPABASE_URL").orNull.orEmpty()
         val supabaseKey = providers.gradleProperty("SUPABASE_PUBLISHABLE_KEY").orNull.orEmpty()
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
@@ -84,5 +85,7 @@ dependencies {
     implementation("javax.annotation:javax.annotation-api:1.3.2")
     implementation("com.google.code.findbugs:jsr305:3.0.2")
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
