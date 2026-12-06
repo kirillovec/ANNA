@@ -1,6 +1,6 @@
 # DUO Roadmap
 
-Current version: **0.6.0** (local-first MVP)
+Current version: **0.7.0 release candidate** (not release-ready; see [release audit](docs/RELEASE_AUDIT_2026-12-06.md))
 
 ## Status summary
 
