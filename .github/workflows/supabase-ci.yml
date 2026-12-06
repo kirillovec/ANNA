@@ -63,9 +63,8 @@ jobs:
             exit 0
           fi
           status="$(curl --silent --show-error --max-time 20 --output /tmp/private-schema-response.json --write-out '%{http_code}' \
-            "${SUPABASE_URL%/}/rest/v1/" \
+            "${SUPABASE_URL%/}/rest/v1/duo_pairs?select=id&limit=0" \
             --header "apikey: $SUPABASE_PUBLISHABLE_KEY" \
-            --header "Accept: application/openapi+json" \
             --header "Accept-Profile: private")"
           if [[ "$status" != "406" ]]; then
             cat /tmp/private-schema-response.json
