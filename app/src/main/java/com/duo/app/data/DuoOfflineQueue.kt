@@ -106,8 +106,26 @@ abstract class DuoOutboxDatabase : RoomDatabase() {
 }
 
 object DuoOfflineQueue {
+    fun schedule(context: Context) {
+        val appContext = context.applicationContext
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+        val work = OneTimeWorkRequestBuilder<DuoOutboxWorker>()
+            .setConstraints(constraints)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(appContext).enqueueUniqueWork(
+            "duo-offline-outbox",
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            work
+        )
+    }
+
     suspend fun clear(context: Context) {
-        withContext(Dispatchers.IO) { DuoOutboxDatabase.get(context.applicationContext).outbox().clearAll() }
+        val appContext = context.applicationContext
+        WorkManager.getInstance(appContext).cancelUniqueWork("duo-offline-outbox")
+        withContext(Dispatchers.IO) { DuoOutboxDatabase.get(appContext).outbox().clearAll() }
     }
 
     suspend fun enqueue(
@@ -130,18 +148,7 @@ object DuoOfflineQueue {
                 createdAtMillis = System.currentTimeMillis()
             )
         )
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .build()
-        val work = OneTimeWorkRequestBuilder<DuoOutboxWorker>()
-            .setConstraints(constraints)
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-            .build()
-        WorkManager.getInstance(appContext).enqueueUniqueWork(
-            "duo-offline-outbox",
-            ExistingWorkPolicy.APPEND_OR_REPLACE,
-            work
-        )
+        schedule(appContext)
         true
     }
 }
