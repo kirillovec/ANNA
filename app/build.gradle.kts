@@ -14,8 +14,8 @@ android {
         versionName = "0.6.0"
         val supabaseUrl = providers.gradleProperty("SUPABASE_URL").orNull.orEmpty()
         val supabaseKey = providers.gradleProperty("SUPABASE_PUBLISHABLE_KEY").orNull.orEmpty()
-        buildConfigField("String", "SUPABASE_URL", "\\"$supabaseUrl\\"")
-        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\\"$supabaseKey\\"")
+        buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabaseKey\"")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
