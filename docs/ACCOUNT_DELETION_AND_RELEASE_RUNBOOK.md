@@ -4,7 +4,7 @@ This is an operator checklist. Do not deploy destructive account-deletion behavi
 
 ## 1. Apply database migrations to staging
 
-Migrations are in `supabase/migrations/0001`–`0012`. The current account-deletion design is:
+Migrations are in `supabase/migrations/0001`–`0013`. The current account-deletion design is:
 
 - If one member leaves, the remaining member becomes pair owner. Shared content and photos remain; the departing member's author identifiers are anonymized.
 - If the final member leaves, the pair and its relational content are deleted in one database transaction.
@@ -18,7 +18,7 @@ supabase link --project-ref YOUR_STAGING_PROJECT_REF
 supabase db push
 ```
 
-Confirm migrations 0001–0012 are recorded as applied. Never put a service-role key in the Android app or Git repository.
+Confirm migrations 0001–0013 are recorded as applied. Never put a service-role key in the Android app or Git repository.
 
 ## 2. Deploy the deletion Edge Function
 
