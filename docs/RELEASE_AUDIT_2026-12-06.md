@@ -14,7 +14,7 @@ Scope: release-candidate code, connected Supabase schema checks, and CI evidence
 - The SQL test initially exposed two PL/pgSQL name-resolution errors. Migrations `0011` and `0012` corrected them, and the fixture test then passed.
 - The deletion Edge Function now processes durable Storage-cleanup tasks after the database transaction, so a failed Storage deletion can be retried without losing the cleanup marker. It has **not** been deployed to the connected project.
 - Cloud export is a streamed ZIP containing account/pair metadata, all pair-scoped content tables, and private memory photos. Photo downloads are capped at 25 MiB each and 500 MiB total. Production-like export tests remain open.
-- Room/WorkManager retries supported JSON/PostgREST inserts and idempotent completion RPCs. The app resumes the queue after process restart and blocks sign-out/cloud-account deletion while queued changes remain. Photo uploads, deletion of existing records, cached offline reads, and simultaneous-edit conflict resolution are not implemented.
+- Room/WorkManager retries supported JSON/PostgREST inserts, idempotent completion RPCs, and private photo uploads stored as SQLCipher-encrypted BLOBs and replayed with Storage upsert semantics. The app resumes the queue after process restart and blocks sign-out/cloud-account deletion while queued changes remain. Deletion of existing records, cached offline reads, and simultaneous-edit conflict resolution are not implemented.
 - The signed-release workflow exists and verifies signed APK/AAB outputs, but no signed AAB has been produced.
 
 ## Remaining release blockers
@@ -38,7 +38,8 @@ Scope: release-candidate code, connected Supabase schema checks, and CI evidence
 - [x] SQLCipher Room outbox and WorkManager retries for supported JSON writes/completion RPCs.
 - [x] Resume pending outbox work after process restart.
 - [x] Prevent sign-out and cloud-account deletion while unsynced operations remain.
-- [ ] Add offline media upload and deletion queues, cached offline reads, and a defined simultaneous-edit conflict policy.
+- [x] Add encrypted offline photo-upload queue with idempotent Storage upsert.
+- [ ] Add delete queues, cached offline reads, and a defined simultaneous-edit conflict policy.
 - [ ] Add repository, auth/pairing, migration, and Compose UI tests.
 - [ ] Verify cold start, token rotation, airplane mode, process death, low storage, and two-device convergence.
 
