@@ -2,6 +2,7 @@ package com.duo.app.data
 
 import android.content.Context
 import androidx.room.Dao
+import androidx.room.Entity
 import androidx.room.Database
 import androidx.room.Insert
 import androidx.room.PrimaryKey
