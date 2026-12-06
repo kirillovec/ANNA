@@ -3,6 +3,7 @@ package com.duo.app.data
 import android.content.Context
 import android.util.Base64
 import androidx.room.Dao
+import androidx.room.ColumnInfo
 import androidx.room.Database
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -42,7 +43,7 @@ data class PendingDuoOperation(
     val attempts: Int = 0,
     val lastError: String? = null,
     val isPermanentFailure: Boolean = false,
-    val operationType: String = "json",
+    @ColumnInfo(defaultValue = "'json'") val operationType: String = "json",
     val payloadBytes: ByteArray? = null,
     val mimeType: String? = null
 )
