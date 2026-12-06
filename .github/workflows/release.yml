@@ -46,7 +46,7 @@ jobs:
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: "8.9"
+          gradle-version: "8.13"
       - name: Install Android SDK packages
         env:
           ANDROID_HOME: /usr/local/lib/android/sdk
@@ -54,7 +54,7 @@ jobs:
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
           test -x "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null || true
-          "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;35.0.0"
       - name: Decode signing key
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -73,7 +73,7 @@ jobs:
           gradle --no-daemon --stacktrace \
             -PSUPABASE_URL="$SUPABASE_URL" \
             -PSUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" \
-            :app:assembleRelease :app:bundleRelease
+            :app:testDebugUnitTest :app:assembleRelease :app:bundleRelease
       - name: Verify release outputs
         env:
           ANDROID_HOME: /usr/local/lib/android/sdk
