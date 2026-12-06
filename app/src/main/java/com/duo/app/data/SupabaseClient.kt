@@ -308,6 +308,10 @@ object SupabaseClient {
         return DuoTask(row.getString("id"), row.getString("title"), row.optString("details"), row.optBoolean("is_done"), row.getString("created_at"))
     }
 
+    suspend fun deleteTask(taskId: String, accessToken: String) {
+        deleteRequest("/rest/v1/duo_tasks?id=eq.${URLEncoder.encode(taskId, "UTF-8")}", accessToken, queueOnNetworkFailure = true)
+    }
+
     suspend fun setTaskDone(taskId: String, done: Boolean, accessToken: String) {
         request(
             "/rest/v1/rpc/duo_set_task_done",
@@ -343,6 +347,10 @@ object SupabaseClient {
         if (rows.length() == 0) throw IOException("Сервер не подтвердил создание события")
         val row = rows.getJSONObject(0)
         return DuoEvent(row.getString("id"), row.getString("title"), row.optString("details"), row.getString("starts_at"), row.getString("created_at"))
+    }
+
+    suspend fun deleteEvent(eventId: String, accessToken: String) {
+        deleteRequest("/rest/v1/duo_events?id=eq.${URLEncoder.encode(eventId, "UTF-8")}", accessToken, queueOnNetworkFailure = true)
     }
 
     suspend fun loadExpenses(pairId: String, accessToken: String): List<DuoExpense> {
@@ -400,6 +408,10 @@ object SupabaseClient {
         if (rows.length() == 0) throw IOException("Сервер не подтвердил добавление покупки")
         val row = rows.getJSONObject(0)
         return DuoShoppingItem(row.getString("id"), row.getString("title"), row.optString("quantity"), row.optBoolean("is_bought"), row.getString("created_at"))
+    }
+
+    suspend fun deleteShoppingItem(itemId: String, accessToken: String) {
+        deleteRequest("/rest/v1/duo_shopping_items?id=eq.${URLEncoder.encode(itemId, "UTF-8")}", accessToken, queueOnNetworkFailure = true)
     }
 
     suspend fun setShoppingBought(itemId: String, bought: Boolean, accessToken: String) {
@@ -490,6 +502,10 @@ object SupabaseClient {
         if (rows.length() == 0) throw IOException("Сервер не подтвердил сохранение желания")
         val row = rows.getJSONObject(0)
         return DuoWish(row.getString("id"), row.getString("title"), row.optBoolean("is_done"), row.getString("created_at"))
+    }
+
+    suspend fun deleteWish(wishId: String, accessToken: String) {
+        deleteRequest("/rest/v1/duo_wishes?id=eq.${URLEncoder.encode(wishId, "UTF-8")}", accessToken, queueOnNetworkFailure = true)
     }
 
     suspend fun setWishDone(wishId: String, done: Boolean, accessToken: String) {
@@ -699,6 +715,52 @@ object SupabaseClient {
     internal suspend fun replayQueuedRequest(path: String, payloadJson: String, prefer: String, accessToken: String) {
         request(path, JSONObject(payloadJson), accessToken, prefer, queueOnNetworkFailure = false)
     }
+
+    internal suspend fun replayQueuedDeleteRequest(path: String, accessToken: String) {
+        deleteRequest(path, accessToken, queueOnNetworkFailure = false)
+    }
+
+    private suspend fun deleteRequest(path: String, accessToken: String, queueOnNetworkFailure: Boolean): String =
+        withContext(Dispatchers.IO) {
+            if (!isConfigured) throw IOException("Supabase не настроен.")
+            val endpoint = BuildConfig.SUPABASE_URL.trimEnd('/') + path
+            val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "DELETE"
+                connectTimeout = 15_000
+                readTimeout = 20_000
+                setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                setRequestProperty("Authorization", "Bearer $accessToken")
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Prefer", "return=minimal")
+            }
+
+            try {
+                val status = connection.responseCode
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                if (status !in 200..299) {
+                    val message = runCatching {
+                        val json = JSONObject(response)
+                        json.optString("message").ifBlank { json.optString("hint").ifBlank { "HTTP $status" } }
+                    }.getOrDefault("HTTP $status")
+                    throw DuoHttpException(status, message)
+                }
+                response
+            } catch (error: IOException) {
+                if (queueOnNetworkFailure && (error !is DuoHttpException || error.statusCode == 401 || error.statusCode == 429 || error.statusCode >= 500)) {
+                    val queued = runCatching {
+                        DuoOfflineQueue.enqueueDelete(
+                            com.duo.app.DuoApplication.appContext,
+                            path
+                        )
+                    }.getOrDefault(false)
+                    if (queued) throw QueuedOfflineException()
+                }
+                throw error
+            } finally {
+                connection.disconnect()
+            }
+        }
 
     private suspend fun request(
         path: String,
