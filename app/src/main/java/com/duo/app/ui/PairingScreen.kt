@@ -24,6 +24,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.duo.app.data.DuoAuthSession
+import com.duo.app.data.DuoOutboxDatabase
+import com.duo.app.DuoApplication
 import com.duo.app.data.DuoInputRules
 import com.duo.app.data.LocalStore
 import com.duo.app.data.SupabaseClient
@@ -217,9 +219,12 @@ internal fun PairingScreen(store: LocalStore, onBack: () -> Unit) {
                         scope.launch {
                             loading = true
                             try {
+                                val queued = DuoOutboxDatabase.get(DuoApplication.appContext).outbox().totalCount()
+                                if (queued > 0) {
+                                    status = "Выход временно недоступен: в защищённой очереди осталось $queued изменений. Подключитесь к интернету и дождитесь синхронизации, чтобы не потерять их."
+                                    return@launch
+                                }
                                 if (accessToken.isNotBlank()) SupabaseClient.signOut(accessToken)
-                            } catch (_: Exception) {
-                            } finally {
                                 store.writeText("supabase_access_token", "")
                                 store.writeText("supabase_refresh_token", "")
                                 store.writeText("supabase_user_id", "")
@@ -229,6 +234,9 @@ internal fun PairingScreen(store: LocalStore, onBack: () -> Unit) {
                                 createdCode = ""
                                 qrBitmap = null
                                 status = "Вы вышли из аккаунта."
+                            } catch (error: Exception) {
+                                status = error.message ?: "Не удалось безопасно выйти из аккаунта."
+                            } finally {
                                 loading = false
                             }
                         }
