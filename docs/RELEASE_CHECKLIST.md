@@ -4,7 +4,7 @@ Related issue: #1
 
 ## Backend
 
-- [x] Migrations 0001–0013 applied to the connected Supabase project
+- [x] All 15 migrations applied to the user-confirmed test Supabase project (0001–0013 plus two timestamped RLS/private-RPC hardening migrations)
 - [x] Read-only schema/RLS/privilege verification passed
 - [x] Transaction-wrapped deletion fixture test passed for partner retention and final-member deletion (rolled back; no persistent test data)
 - [ ] Confirm connected project is the intended staging environment before deploying destructive Edge Functions
