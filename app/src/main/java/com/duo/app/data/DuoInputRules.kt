@@ -22,12 +22,15 @@ internal object DuoInputRules {
 
     fun parseAmountMinor(input: String): Long? = runCatching {
         val normalized = input.trim().replace(',', '.')
-        if (normalized.isEmpty()) return null
-        val minor = BigDecimal(normalized)
-            .setScale(2, RoundingMode.HALF_UP)
-            .movePointRight(2)
-            .longValueExact()
-        minor.takeIf { it > 0L }
+        if (normalized.isEmpty()) {
+            null
+        } else {
+            BigDecimal(normalized)
+                .setScale(2, RoundingMode.HALF_UP)
+                .movePointRight(2)
+                .longValueExact()
+                .takeIf { it > 0L }
+        }
     }.getOrNull()
 
     fun isValidIsoDate(input: String): Boolean =
@@ -35,9 +38,11 @@ internal object DuoInputRules {
 
     fun parseEventStart(input: String, zoneId: ZoneId = ZoneId.systemDefault()): String? =
         runCatching {
-            LocalDateTime.parse(input, eventFormatter)
-                .atZone(zoneId)
-                .toInstant()
-                .toString()
+            val localDateTime = LocalDateTime.parse(input, eventFormatter)
+            val zonedDateTime = localDateTime.atZone(zoneId)
+            // atZone() silently shifts times inside a daylight-saving gap.
+            // Reject those values instead of saving a different wall-clock time.
+            require(zonedDateTime.toLocalDateTime() == localDateTime)
+            zonedDateTime.toInstant().toString()
         }.getOrNull()
 }
