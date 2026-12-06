@@ -31,16 +31,16 @@
 - Local records and auth/session tokens are stored using AndroidX EncryptedSharedPreferences backed by Android Keystore.
 - Supabase requests use HTTPS when the release URL is correctly configured.
 - The settings screen can export local records and clear local data. The export is **not** a complete cloud-account export.
-- Clearing local data does **not** delete the Supabase account or shared cloud records.
-- There is currently no complete in-app cloud-account deletion flow and no external deletion-request webpage.
+- Clearing local data does **not** delete the Supabase account or shared cloud records. A separate authenticated cloud-account deletion path is now implemented in code but must be deployed and tested in staging.
+- The app includes a cloud-account deletion control. An external email-OTP deletion page is prepared, but its Supabase project settings and public Pages deployment are not yet configured.
 
 ## Mandatory work before completing the Play Console form
 
 - [ ] Confirm the legal developer/operator name, support contact, country, and privacy contact.
 - [ ] Confirm the production Supabase provider/region, retention, backups, logs, and applicable subprocessors.
-- [ ] Decide and implement shared-pair data retention when one participant requests account deletion.
-- [ ] Implement cloud-account and associated-data deletion, both in-app and through an external web resource.
-- [ ] Decide whether complete cloud export will be implemented; otherwise disclose the local-only scope precisely.
+- [x] Define partner retention: if a second member remains, shared records are retained and author identifiers are anonymized; the final member deletion removes the pair and its private Storage objects. Staging validation is pending.
+- [~] Implement in-app deletion and external email-OTP page; deploy the migration/Edge Function and public page, then test in staging.
+- [x] Implement cloud export of pair tables and private photos; test export size, missing media, and all tables in staging.
 - [ ] Verify actual RLS and Storage isolation with two paired accounts and a third unrelated account.
 - [ ] Inspect the final release dependency tree and network behavior for additional data collection/sharing.
 - [ ] Complete the Play Console Data Safety and Data deletion sections to match the verified production behavior.
