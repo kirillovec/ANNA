@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.sp
 import com.duo.app.data.DuoAuthSession
 import com.duo.app.data.LocalStore
 import com.duo.app.data.DuoOutboxDatabase
+import com.duo.app.data.DuoOfflineQueue
 import com.duo.app.data.SupabaseClient
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -192,6 +193,7 @@ internal fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
                             try {
                                 val token = freshAccessToken()
                                 SupabaseClient.deleteCloudAccount(token)
+                                DuoOfflineQueue.clear(context)
                                 store.clearAll()
                                 confirmDeleteCloud = false
                                 onBack()
@@ -217,9 +219,12 @@ internal fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
             text = { Text("Будут удалены локальные сообщения, воспоминания, задачи, покупки, события, расходы, настроение, желания, ответы и сохранённые токены входа. Облачные данные на сервере не удаляются.") },
             confirmButton = {
                 TextButton(onClick = {
-                    store.clearAll()
-                    confirmDeleteLocal = false
-                    onBack()
+                    scope.launch {
+                        DuoOfflineQueue.clear(context)
+                        store.clearAll()
+                        confirmDeleteLocal = false
+                        onBack()
+                    }
                 }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
