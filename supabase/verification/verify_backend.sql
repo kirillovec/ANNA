@@ -1,4 +1,4 @@
--- Run after applying migrations 0001 through 0013 in Supabase SQL Editor.
+-- Run after applying every migration in supabase/migrations: 0001–0013 and both timestamped migrations.
 -- This is a read-only smoke check: it does not create test users or modify app data.
 do $$
 declare
