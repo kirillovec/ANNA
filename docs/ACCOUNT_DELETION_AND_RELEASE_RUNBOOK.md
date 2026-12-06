@@ -4,7 +4,7 @@ This is an operator checklist. Do not deploy destructive account-deletion behavi
 
 ## 1. Apply database migrations to staging
 
-Migrations are in `supabase/migrations/0001`–`0013`. The current account-deletion design is:
+Migrations are in `supabase/migrations/`: base files `0001`–`0013`, followed by timestamped migrations `20261206160625_rls_policy_performance_cleanup.sql` and `20261206160928_move_security_definers_private.sql`. Apply all files in lexicographic order. The current account-deletion design is:
 
 - If one member leaves, the remaining member becomes pair owner. Shared content and photos remain; the departing member's author identifiers are anonymized.
 - If the final member leaves, the pair and its relational content are deleted in one database transaction.
@@ -18,7 +18,7 @@ supabase link --project-ref YOUR_STAGING_PROJECT_REF
 supabase db push
 ```
 
-Confirm migrations 0001–0013 are recorded as applied. Never put a service-role key in the Android app or Git repository.
+Confirm all 15 migrations are recorded as applied. The two latest migrations consolidate duplicate RLS rules, add missing foreign-key indexes, and move SECURITY DEFINER implementations to the non-exposed `private` schema behind stable public SECURITY INVOKER RPC wrappers. Never put a service-role key in the Android app or Git repository.
 
 ## 2. Deploy the deletion Edge Function
 
@@ -47,7 +47,7 @@ Create accounts A and B, pair them, and create records and photos from both acco
 - Try calling the Edge Function without a JWT and with an expired JWT: both must be rejected.
 - Verify that a user cannot invoke the service-role RPC or read/write the cleanup queue directly.
 
-Also test an account with no pair and a pair with only one member. The rollback-only SQL fixture was run successfully against the test project after deployment; the project remained empty afterward. Full HTTP invocation, real Auth account creation/deletion, and Storage upload/removal tests have not yet been performed because this session has no authenticated function-invocation or Auth-admin/Storage test interface. The SQL fixture is not a substitute for those end-to-end checks.
+Also test an account with no pair and a pair with only one member. The rollback-only SQL deletion fixture passed after deployment. Additional rollback-only fixtures now pass for two-user RLS access, outsider isolation, and the public invite RPC wrappers backed by private SECURITY DEFINER functions. The project remains empty afterward. Full HTTP invocation, real Auth account creation/deletion, and Storage upload/removal tests have not yet been performed because this session has no authenticated function-invocation or Auth-admin/Storage test interface. The SQL fixtures are not a substitute for those end-to-end checks.
 
 ## 4. Publish the external deletion page
 
@@ -91,4 +91,4 @@ Use two separate Android devices and two distinct accounts:
 - Delete A and verify B retains the pair and shared content; then delete B and verify final cleanup.
 - Test token expiry/refresh, sign-out with queued operations, process death, low storage, and failed photo upload.
 
-The Room/WorkManager queue covers JSON/PostgREST inserts, idempotent completion RPCs, and private photo uploads (up to 20 MiB per photo). Deletion of existing records, cached offline reads, and simultaneous-edit conflict resolution remain out of scope. The app now blocks sign-out and cloud-account deletion while queued changes remain, to avoid silently discarding unsynced operations.
+The Room/WorkManager queue covers JSON/PostgREST inserts, idempotent completion RPCs, and private photo uploads (up to 20 MiB per photo). Deletion of existing records, cached offline reads, and simultaneous-edit conflict resolution remain out of scope. The rollback-only RLS fixture is at `supabase/verification/test_rls_access_transaction.sql`; the private RPC fixture is at `supabase/verification/test_private_rpc_transaction.sql`. The app now blocks sign-out and cloud-account deletion while queued changes remain, to avoid silently discarding unsynced operations.
