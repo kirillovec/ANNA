@@ -1,4 +1,4 @@
--- Run after applying migrations 0001 through 0009 in Supabase SQL Editor.
+-- Run after applying migrations 0001 through 0010 in Supabase SQL Editor.
 -- This is a read-only smoke check: it does not create test users or modify app data.
 do $$
 declare
@@ -78,6 +78,25 @@ begin
     where c.is_nullable <> 'YES'
   ) then
     raise exception 'Account-deletion anonymization columns must allow NULL';
+  end if;
+
+  if to_regclass('public.duo_storage_cleanup') is null then
+    raise exception 'Missing durable private Storage cleanup queue';
+  end if;
+  if not (select c.relrowsecurity from pg_class c
+          where c.oid = to_regclass('public.duo_storage_cleanup')) then
+    raise exception 'RLS is not enabled on duo_storage_cleanup';
+  end if;
+  if has_table_privilege('authenticated', 'public.duo_storage_cleanup', 'SELECT')
+     or has_table_privilege('authenticated', 'public.duo_storage_cleanup', 'INSERT')
+     or has_table_privilege('anon', 'public.duo_storage_cleanup', 'SELECT')
+     or has_table_privilege('anon', 'public.duo_storage_cleanup', 'INSERT') then
+    raise exception 'Client roles must not access the Storage cleanup queue';
+  end if;
+  if not has_table_privilege('service_role', 'public.duo_storage_cleanup', 'SELECT')
+     or not has_table_privilege('service_role', 'public.duo_storage_cleanup', 'INSERT')
+     or not has_table_privilege('service_role', 'public.duo_storage_cleanup', 'DELETE') then
+    raise exception 'service_role is missing Storage cleanup queue privileges';
   end if;
 
   if not has_function_privilege('authenticated', 'public.duo_create_pair_invite()', 'EXECUTE') then
