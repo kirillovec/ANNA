@@ -71,6 +71,9 @@ interface DuoOutboxDao {
     @Query("SELECT COUNT(*) FROM duo_outbox")
     suspend fun totalCount(): Int
 
+    @Query("DELETE FROM duo_outbox WHERE isPermanentFailure = 1")
+    suspend fun clearPermanentFailures()
+
     @Query("DELETE FROM duo_outbox")
     suspend fun clearAll()
 }
@@ -138,6 +141,10 @@ object DuoOfflineQueue {
             ExistingWorkPolicy.APPEND_OR_REPLACE,
             work
         )
+    }
+
+    suspend fun clearPermanentFailures(context: Context) {
+        withContext(Dispatchers.IO) { DuoOutboxDatabase.get(context.applicationContext).outbox().clearPermanentFailures() }
     }
 
     suspend fun clear(context: Context) {
