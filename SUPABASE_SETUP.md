@@ -1,4 +1,4 @@
-# DUO — подключение Supabase
+# ANNA — подключение Supabase
 
 Эта инструкция подготавливает облачный backend приложения «Анна». SQL-схема хранится в репозитории; сам проект Supabase должен быть создан владельцем аккаунта и подключён к сборке. Не вставляйте секреты в чат.
 
@@ -41,7 +41,7 @@ supabase functions deploy delete-account
 
 В приложении подготовлены Supabase Auth (регистрация/вход и обновление сессии), RPC приглашений и REST-интеграции для чата, воспоминаний/фото, задач, покупок, календаря, расходов, настроения, желаний и ответов.
 
-1. В GitHub откройте репозиторий `kirillovec/DUO-Android`.
+1. В GitHub откройте репозиторий `kirillovec/ANNA`.
 2. Перейдите в Settings → Secrets and variables → Actions.
 3. Создайте repository secrets:
    - `SUPABASE_URL` — Project URL.
