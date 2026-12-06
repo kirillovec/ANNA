@@ -28,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import net.sqlcipher.database.SQLiteDatabase
 import net.sqlcipher.database.SupportFactory
+import java.io.IOException
 import java.security.SecureRandom
 import java.util.UUID
 import java.util.concurrent.TimeUnit
