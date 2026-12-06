@@ -52,3 +52,24 @@ jobs:
             exit 1
           fi
           echo "Deployed delete-account endpoint correctly rejected an unauthenticated request (HTTP 401)."
+      - name: Verify private database schema is not exposed through PostgREST
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        shell: bash
+        run: |
+          if [[ -z "$SUPABASE_URL" || -z "$SUPABASE_PUBLISHABLE_KEY" ]]; then
+            echo "Supabase secrets are not configured; skipping API schema exposure check."
+            exit 0
+          fi
+          status="$(curl --silent --show-error --max-time 20 --output /tmp/private-schema-response.json --write-out '%{http_code}' \
+            "${SUPABASE_URL%/}/rest/v1/" \
+            --header "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+            --header "Accept: application/openapi+json" \
+            --header "Accept-Profile: private")"
+          if [[ "$status" != "406" ]]; then
+            cat /tmp/private-schema-response.json
+            echo "Expected PostgREST to reject the non-exposed private schema (HTTP 406); received $status."
+            exit 1
+          fi
+          echo "PostgREST rejected the private schema as not exposed (HTTP 406)."
