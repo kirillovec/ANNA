@@ -27,7 +27,8 @@ internal fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
     var confirmDeleteCloud by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
-    var exportJson by remember { mutableStateOf("") }
+    var exportPairId by remember { mutableStateOf("") }
+    var exportToken by remember { mutableStateOf("") }
     var pendingOperations by remember { mutableIntStateOf(0) }
     var failedOperations by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
@@ -42,19 +43,24 @@ internal fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
     }
 
     val exportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json")
+        contract = ActivityResultContracts.CreateDocument("application/zip")
     ) { uri ->
         if (uri == null) {
             status = "Экспорт отменён."
         } else {
-            runCatching {
-                context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
-                    it.write(exportJson)
-                } ?: error("Не удалось открыть файл для записи")
-            }.onSuccess {
-                status = "Облачная резервная копия сохранена."
-            }.onFailure {
-                status = it.message ?: "Не удалось сохранить файл."
+            scope.launch {
+                loading = true
+                status = "Скачиваем записи и фотографии…"
+                try {
+                    val stream = context.contentResolver.openOutputStream(uri)
+                        ?: error("Не удалось открыть файл для записи")
+                    SupabaseClient.writeCloudExport(exportPairId, exportToken, stream)
+                    status = "Полная облачная резервная копия сохранена."
+                } catch (error: Exception) {
+                    status = error.message ?: "Не удалось сохранить облачный архив."
+                } finally {
+                    loading = false
+                }
             }
         }
     }
@@ -102,9 +108,10 @@ internal fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
                             .takeIf { it.isNotBlank() }
                             ?: error("Аккаунт ещё не подключён к паре.")
                         val token = freshAccessToken()
-                        exportJson = SupabaseClient.exportCloudData(pairId, token).toString(2)
-                        exportLauncher.launch("anna-duo-cloud-export-${LocalDate.now()}.json")
-                        status = "Выберите место сохранения резервной копии."
+                        exportPairId = pairId
+                        exportToken = token
+                        exportLauncher.launch("anna-duo-cloud-export-${LocalDate.now()}.zip")
+                        status = "Выберите место сохранения ZIP-архива."
                     } catch (error: Exception) {
                         status = error.message ?: "Не удалось экспортировать облачные данные."
                     } finally {
