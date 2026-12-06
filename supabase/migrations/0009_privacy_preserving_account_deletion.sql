@@ -60,9 +60,8 @@ declare
   remaining_user uuid;
 begin
   if target_user is null then raise exception 'target user is required'; end if;
-  if auth.uid() is distinct from target_user and coalesce(auth.role(), '') <> 'service_role' then
-    raise exception 'not authorized to delete this account';
-  end if;
+  -- EXECUTE is revoked from PUBLIC, anon and authenticated below; only
+  -- service_role can invoke this security-definer preparation RPC.
 
   for current_pair in
     select m.pair_id from public.duo_pair_members m where m.user_id = target_user
