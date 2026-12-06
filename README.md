@@ -1,4 +1,4 @@
-# DUO — Android app for two
+# ANNA — Android app for two
 
 A private, Android-first shared space for two people. Built with Kotlin and Jetpack Compose, with a dark premium visual direction.
 
