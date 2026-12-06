@@ -21,7 +21,7 @@ Related issue: #1
 - [ ] Pair invite creation + QR + acceptance tested end-to-end
 - [ ] Chat send/load and shared feature CRUD tested on two devices
 - [x] Local preferences encrypted with Android Keystore
-- [x] SQLCipher Room outbox and WorkManager retry worker implemented for supported writes
+- [x] SQLCipher Room outbox and WorkManager retry worker implemented for JSON writes, completion RPCs and photo uploads
 - [~] Cloud ZIP export implemented; validate large datasets, missing photos and complete restore/readability
 - [x] Local-data wipe and offline-queue purge implemented
 - [ ] No crashes on cold start without network, token refresh, process death and sign-out with queued operations
@@ -33,7 +33,7 @@ Related issue: #1
 - [x] WorkManager retry queue present and resumed on app start
 - [x] Input-validation unit tests run in CI
 - [ ] Add repository, auth/pairing, migration, and Compose UI tests
-- [ ] Add media upload queue, delete operations, cached offline reads and simultaneous-edit conflict policy before claiming full offline sync
+- [ ] Add delete operations, cached offline reads and simultaneous-edit conflict policy before claiming full offline sync
 
 ## Release
 
