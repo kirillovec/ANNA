@@ -4,7 +4,7 @@ Scope: release-candidate code, connected Supabase schema checks, and CI evidence
 
 ## Verified
 
-- Android CI on commit `1cd4a7a` completed successfully: unit tests, API 36 debug APK build, APK existence verification, and artifact upload all passed. Artifact `DUO-debug-apk` ID `15986915361` was downloaded and ZIP/APK integrity verified. Later queue-hardening and migration-0013 changes still require their own CI run before being treated as validated.
+- Android CI on commit `f2d3543` completed successfully: unit tests, API 36 debug APK build, APK existence verification, and artifact upload all passed. Artifact `DUO-debug-apk` ID `15986123183` was downloaded and ZIP/APK integrity verified. Later export-manifest and documentation changes still require their own CI run before being treated as validated.
 - Supabase Edge Function CI completed successfully with `deno check` on the updated deletion function.
 - Pure input-validation unit tests cover invite-code format, amount parsing/rounding/overflow, strict calendar dates, and Stockholm daylight-saving gaps/overlaps.
 - Local preferences use AndroidX EncryptedSharedPreferences backed by Android Keystore. The Room outbox uses SQLCipher and WorkManager.
