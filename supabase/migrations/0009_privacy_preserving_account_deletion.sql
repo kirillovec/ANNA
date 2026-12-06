@@ -1,8 +1,8 @@
 -- 0009: privacy-preserving account deletion.
 -- If one partner leaves, retain shared content for the remaining partner and
 -- anonymize the departing member's authorship. If the last member leaves,
--- deleting the pair cascades all shared rows. Private Storage objects are
--- removed by the delete-account Edge Function before this transaction.
+-- deleting the pair cascades all shared rows. Shared Storage objects are retained while a partner remains; the final pair's
+-- Storage folder is removed by the delete-account Edge Function.
 
 alter table public.duo_messages alter column sender_id drop not null;
 alter table public.duo_messages drop constraint if exists duo_messages_sender_id_fkey;
