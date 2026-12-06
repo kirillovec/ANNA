@@ -71,17 +71,17 @@ Specify:
 - whether the remaining member can retain or export shared content;
 - any limited retention required for security, fraud prevention, or legal obligations.
 
-The current app has a local-data deletion control, but it does not yet delete the cloud account or all associated cloud data. A complete in-app account deletion flow and an external deletion-request page are release blockers. Do not publish this policy or the app until both are implemented and tested.
+The app now includes an authenticated in-app cloud-account deletion flow and an external email-OTP deletion page. The corresponding migration and Edge Function must be deployed and verified in staging; the external page must be configured and published over HTTPS before release. If a partner remains, shared pair content is retained and author identifiers are anonymized. If no partner remains, the pair and its private Storage objects are deleted.
 
 ## 7. User choices and requests
 
-Users can currently export local content and clear local data in the app settings. These controls do not constitute a complete cloud export or account deletion.
+Users can export local content separately. The app also provides a streamed ZIP export containing all pair-scoped content tables and associated private memory photos. The cloud export requires an authenticated pair member and an active Supabase configuration.
 
-Once implemented, users will be able to request account and associated-data deletion:
-- in the app: [IN-APP PATH];
-- on the web: [PUBLIC DELETION REQUEST URL].
+Users can request account and associated-data deletion:
+- in the app: Settings and data → Delete cloud account;
+- on the web: [PUBLIC DELETION REQUEST URL] after GitHub Pages deployment and Supabase Auth email-OTP configuration.
 
-Describe the verification steps and expected completion period here: [PROCESS / TIMEFRAME].
+The request is confirmed through a one-time email link before deletion. Complete and publish the actual service-level processing time here: [PROCESSING TIMEFRAME].
 
 ## 8. Children
 
