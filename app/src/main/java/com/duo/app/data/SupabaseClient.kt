@@ -12,6 +12,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.UUID
 
 data class DuoAuthSession(
     val accessToken: String?,
@@ -40,6 +41,9 @@ data class DuoShoppingItem(val id: String, val title: String, val quantity: Stri
 data class DuoAnswer(val id: String, val questionKey: String, val userId: String, val answer: String, val createdAt: String)
 data class DuoEvent(val id: String, val title: String, val details: String, val startsAt: String, val createdAt: String)
 data class DuoExpense(val id: String, val title: String, val amountMinor: Long, val currency: String, val spentAt: String)
+
+class DuoHttpException(val statusCode: Int, message: String) : IOException(message)
+class QueuedOfflineException : IOException("Нет соединения. Изменение сохранено в защищённой очереди и будет отправлено автоматически.")
 
 object SupabaseClient {
     // Supabase rotates refresh tokens. Reuse a refresh result briefly when two
@@ -109,14 +113,17 @@ object SupabaseClient {
     }
 
     suspend fun sendMessage(pairId: String, senderId: String, body: String, accessToken: String): DuoMessage {
+        val id = UUID.randomUUID().toString()
         val raw = request(
-            "/rest/v1/duo_messages?select=id,sender_id,body,created_at",
+            "/rest/v1/duo_messages?on_conflict=id&select=id,sender_id,body,created_at",
             JSONObject()
+                .put("id", id)
                 .put("pair_id", pairId)
                 .put("sender_id", senderId)
                 .put("body", body),
             accessToken,
-            "return=representation"
+            "resolution=ignore-duplicates,return=representation",
+            queueOnNetworkFailure = true
         )
         val rows = JSONArray(raw)
         if (rows.length() == 0) throw IOException("Сервер не подтвердил отправку сообщения")
@@ -188,11 +195,13 @@ object SupabaseClient {
     }
 
     suspend fun createMemory(pairId: String, userId: String, title: String, accessToken: String, mediaPath: String? = null): DuoMemory {
+        val id = UUID.randomUUID().toString()
         val rows = JSONArray(request(
-            "/rest/v1/duo_memories?select=id,title,note,media_path,created_at",
-            JSONObject().put("pair_id", pairId).put("created_by", userId).put("title", title).put("note", "").apply { if (mediaPath != null) put("media_path", mediaPath) },
+            "/rest/v1/duo_memories?on_conflict=id&select=id,title,note,media_path,created_at",
+            JSONObject().put("id", id).put("pair_id", pairId).put("created_by", userId).put("title", title).put("note", "").apply { if (mediaPath != null) put("media_path", mediaPath) },
             accessToken,
-            "return=representation"
+            "resolution=ignore-duplicates,return=representation",
+            queueOnNetworkFailure = true
         ))
         if (rows.length() == 0) throw IOException("Сервер не подтвердил сохранение воспоминания")
         val row = rows.getJSONObject(0)
@@ -213,11 +222,13 @@ object SupabaseClient {
     }
 
     suspend fun createTask(pairId: String, userId: String, title: String, accessToken: String): DuoTask {
+        val id = UUID.randomUUID().toString()
         val rows = JSONArray(request(
-            "/rest/v1/duo_tasks?select=id,title,details,is_done,created_at",
-            JSONObject().put("pair_id", pairId).put("created_by", userId).put("title", title),
+            "/rest/v1/duo_tasks?on_conflict=id&select=id,title,details,is_done,created_at",
+            JSONObject().put("id", id).put("pair_id", pairId).put("created_by", userId).put("title", title),
             accessToken,
-            "return=representation"
+            "resolution=ignore-duplicates,return=representation",
+            queueOnNetworkFailure = true
         ))
         if (rows.length() == 0) throw IOException("Сервер не подтвердил создание задачи")
         val row = rows.getJSONObject(0)
@@ -246,11 +257,13 @@ object SupabaseClient {
     }
 
     suspend fun createEvent(pairId: String, userId: String, title: String, startsAt: String, accessToken: String): DuoEvent {
+        val id = UUID.randomUUID().toString()
         val rows = JSONArray(request(
-            "/rest/v1/duo_events?select=id,title,details,starts_at,created_at",
-            JSONObject().put("pair_id", pairId).put("created_by", userId).put("title", title).put("starts_at", startsAt),
+            "/rest/v1/duo_events?on_conflict=id&select=id,title,details,starts_at,created_at",
+            JSONObject().put("id", id).put("pair_id", pairId).put("created_by", userId).put("title", title).put("starts_at", startsAt),
             accessToken,
-            "return=representation"
+            "resolution=ignore-duplicates,return=representation",
+            queueOnNetworkFailure = true
         ))
         if (rows.length() == 0) throw IOException("Сервер не подтвердил создание события")
         val row = rows.getJSONObject(0)
@@ -271,12 +284,14 @@ object SupabaseClient {
     }
 
     suspend fun createExpense(pairId: String, userId: String, title: String, amountMinor: Long, spentAt: String, accessToken: String): DuoExpense {
+        val id = UUID.randomUUID().toString()
         val rows = JSONArray(request(
-            "/rest/v1/duo_expenses?select=id,title,amount_minor,currency,spent_at",
-            JSONObject().put("pair_id", pairId).put("created_by", userId).put("title", title)
+            "/rest/v1/duo_expenses?on_conflict=id&select=id,title,amount_minor,currency,spent_at",
+            JSONObject().put("id", id).put("pair_id", pairId).put("created_by", userId).put("title", title)
                 .put("amount_minor", amountMinor).put("currency", "RUB").put("spent_at", spentAt),
             accessToken,
-            "return=representation"
+            "resolution=ignore-duplicates,return=representation",
+            queueOnNetworkFailure = true
         ))
         if (rows.length() == 0) throw IOException("Сервер не подтвердил расход")
         val row = rows.getJSONObject(0)
@@ -297,11 +312,13 @@ object SupabaseClient {
     }
 
     suspend fun createShoppingItem(pairId: String, userId: String, title: String, accessToken: String): DuoShoppingItem {
+        val id = UUID.randomUUID().toString()
         val rows = JSONArray(request(
-            "/rest/v1/duo_shopping_items?select=id,title,quantity,is_bought,created_at",
-            JSONObject().put("pair_id", pairId).put("created_by", userId).put("title", title),
+            "/rest/v1/duo_shopping_items?on_conflict=id&select=id,title,quantity,is_bought,created_at",
+            JSONObject().put("id", id).put("pair_id", pairId).put("created_by", userId).put("title", title),
             accessToken,
-            "return=representation"
+            "resolution=ignore-duplicates,return=representation",
+            queueOnNetworkFailure = true
         ))
         if (rows.length() == 0) throw IOException("Сервер не подтвердил добавление покупки")
         val row = rows.getJSONObject(0)
@@ -312,7 +329,8 @@ object SupabaseClient {
         request(
             "/rest/v1/rpc/duo_set_shopping_bought",
             JSONObject().put("input_item_id", itemId).put("input_is_bought", bought),
-            accessToken
+            accessToken,
+            queueOnNetworkFailure = true
         )
     }
 
@@ -335,7 +353,8 @@ object SupabaseClient {
             JSONObject().put("pair_id", pairId).put("user_id", userId)
                 .put("question_key", questionKey).put("answer", answer),
             accessToken,
-            "resolution=merge-duplicates,return=representation"
+            "resolution=merge-duplicates,return=representation",
+            queueOnNetworkFailure = true
         ))
         if (rows.length() == 0) throw IOException("Сервер не подтвердил сохранение ответа")
         val row = rows.getJSONObject(0)
@@ -356,11 +375,13 @@ object SupabaseClient {
     }
 
     suspend fun recordMood(pairId: String, userId: String, mood: Int, accessToken: String) {
+        val id = UUID.randomUUID().toString()
         request(
-            "/rest/v1/duo_moods",
-            JSONObject().put("pair_id", pairId).put("user_id", userId).put("mood", mood),
+            "/rest/v1/duo_moods?on_conflict=id",
+            JSONObject().put("id", id).put("pair_id", pairId).put("user_id", userId).put("mood", mood),
             accessToken,
-            "return=minimal"
+            "resolution=ignore-duplicates,return=minimal",
+            queueOnNetworkFailure = true
         )
     }
 
@@ -378,11 +399,13 @@ object SupabaseClient {
     }
 
     suspend fun createWish(pairId: String, userId: String, title: String, accessToken: String): DuoWish {
+        val id = UUID.randomUUID().toString()
         val rows = JSONArray(request(
-            "/rest/v1/duo_wishes?select=id,title,is_done,created_at",
-            JSONObject().put("pair_id", pairId).put("created_by", userId).put("title", title),
+            "/rest/v1/duo_wishes?on_conflict=id&select=id,title,is_done,created_at",
+            JSONObject().put("id", id).put("pair_id", pairId).put("created_by", userId).put("title", title),
             accessToken,
-            "return=representation"
+            "resolution=ignore-duplicates,return=representation",
+            queueOnNetworkFailure = true
         ))
         if (rows.length() == 0) throw IOException("Сервер не подтвердил сохранение желания")
         val row = rows.getJSONObject(0)
@@ -533,8 +556,17 @@ object SupabaseClient {
             }
         }
 
-    private suspend fun request(path: String, body: JSONObject, accessToken: String?, prefer: String? = null): String =
-        withContext(Dispatchers.IO) {
+    internal suspend fun replayQueuedRequest(path: String, payloadJson: String, prefer: String, accessToken: String) {
+        request(path, JSONObject(payloadJson), accessToken, prefer, queueOnNetworkFailure = false)
+    }
+
+    private suspend fun request(
+        path: String,
+        body: JSONObject,
+        accessToken: String?,
+        prefer: String? = null,
+        queueOnNetworkFailure: Boolean = false
+    ): String = withContext(Dispatchers.IO) {
             if (!isConfigured) throw IOException("Supabase не настроен. Добавьте URL и publishable key в настройки сборки.")
             val endpoint = BuildConfig.SUPABASE_URL.trimEnd('/') + path
             val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
@@ -567,9 +599,22 @@ object SupabaseClient {
                             }
                         }
                     }.getOrDefault("HTTP $status")
-                    throw IOException(message)
+                    throw DuoHttpException(status, message)
                 }
                 response
+            } catch (error: IOException) {
+                if (queueOnNetworkFailure && error !is DuoHttpException && !accessToken.isNullOrBlank()) {
+                    val queued = runCatching {
+                        DuoOfflineQueue.enqueue(
+                            com.duo.app.DuoApplication.appContext,
+                            path,
+                            body.toString(),
+                            prefer.orEmpty()
+                        )
+                    }.getOrDefault(false)
+                    if (queued) throw QueuedOfflineException()
+                }
+                throw error
             } finally {
                 connection.disconnect()
             }
