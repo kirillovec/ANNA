@@ -62,6 +62,7 @@ internal fun CloserScreen(store: LocalStore) {
     var draft by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
+    var deleteWishId by remember { mutableStateOf<String?>(null) }
     val pairId = store.readText("supabase_pair_id")
     val userId = store.readText("supabase_user_id")
     val scope = rememberCoroutineScope()
@@ -290,6 +291,9 @@ internal fun CloserScreen(store: LocalStore) {
                                 Icon(Icons.Rounded.CheckCircle, contentDescription = "Отметить выполненным")
                             }
                         }
+                        IconButton(onClick = { deleteWishId = wish.id }, enabled = !loading) {
+                            Icon(Icons.Rounded.Delete, contentDescription = "Удалить желание")
+                        }
                     }
                 }
             }
@@ -308,5 +312,28 @@ internal fun CloserScreen(store: LocalStore) {
                 }
             }
         }
+    }
+    deleteWishId?.let { wishId ->
+        ConfirmDeleteDialog(
+            title = "Удалить желание?",
+            message = "Желание будет удалено из общего списка пары.",
+            onDismiss = { deleteWishId = null },
+            onConfirm = {
+                deleteWishId = null
+                scope.launch {
+                    loading = true
+                    try {
+                        SupabaseClient.deleteWish(wishId, activeToken())
+                        remoteWishes = remoteWishes.filterNot { it.id == wishId }
+                        status = "Желание удалено."
+                    } catch (error: Exception) {
+                        if (error is QueuedOfflineException) {
+                            remoteWishes = remoteWishes.filterNot { it.id == wishId }
+                            status = "Удаление желания сохранено в защищённой очереди."
+                        } else status = error.message ?: "Не удалось удалить желание."
+                    } finally { loading = false }
+                }
+            }
+        )
     }
 }
