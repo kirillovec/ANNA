@@ -31,7 +31,7 @@ Current version: **0.7.0 release candidate** (not release-ready; see [release au
 - [x] API 36 compile/target configuration and Android 16 edge-to-edge handling.
 - [x] Input validation for invite codes, amounts, dates and DST gaps/overlaps with unit tests.
 - [x] Supabase schema/RLS hardening and private Storage policies.
-- [x] Apply migrations 0001–0012 to the connected Supabase project.
+- [x] Apply migrations 0001–0013 to the connected Supabase project.
 - [x] Read-only backend verification for RLS, grants, RPCs and private Storage.
 - [x] Transaction-wrapped SQL fixture test for partner-preserving and final-member account deletion (rolled back).
 - [x] Cloud ZIP export for pair records and private memory photos.
