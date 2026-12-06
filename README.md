@@ -21,7 +21,7 @@ A private, Android-first shared space for two people. Built with Kotlin and Jetp
 
 ## Current limitations
 
-This is a release candidate, not a finished production release. The connected Supabase project has migrations 0001–0013 applied; the backend schema/RLS smoke verification and transaction-wrapped account-deletion fixture test passed. The project currently reports zero app records. The project is not yet confirmed as the intended staging environment, and the deletion Edge Function has not been deployed.
+This is a release candidate, not a finished production release. The user-confirmed Supabase test project has 15 migrations applied, including RLS policy/index hardening and private-schema RPC wrappers. Backend schema checks, rollback-only account-deletion tests, two-member/outsider RLS tests, and invite RPC wrapper tests passed. Supabase Advisor reports no security/performance warnings. The test project remains empty after rollback. The deletion Edge Function is deployed with JWT verification; full live Auth/Storage HTTP tests remain open.
 
 Cloud export is implemented as a ZIP containing pair-scoped records and private memory photos, but needs staging tests with production-like data and missing media. Offline retry currently covers JSON/PostgREST inserts, completion RPCs and private photo uploads; it does not yet queue deletes, cache reads for offline use, or resolve simultaneous edits. Reads refresh manually; realtime subscriptions and push notifications are not implemented.
 
@@ -39,7 +39,7 @@ The Android client uses only a Supabase publishable/anon key. Row Level Security
 
 ## Backend migrations
 
-The repository includes `supabase/migrations/0001`–`0013` for schema, pair membership, one-time invitations, shared content, RLS, private media, grants and account deletion. See [SUPABASE_SETUP.md](SUPABASE_SETUP.md), [ARCHITECTURE.md](ARCHITECTURE.md), and the [account-deletion runbook](docs/ACCOUNT_DELETION_AND_RELEASE_RUNBOOK.md).
+The repository includes `supabase/migrations/0001`–`0013` plus timestamped migrations `20261206160625` and `20261206160928` for schema, pair membership, one-time invitations, shared content, RLS, private media, grants, account deletion, RLS performance, and private SECURITY DEFINER implementations. See [SUPABASE_SETUP.md](SUPABASE_SETUP.md), [ARCHITECTURE.md](ARCHITECTURE.md), and the [account-deletion runbook](docs/ACCOUNT_DELETION_AND_RELEASE_RUNBOOK.md).
 
 ## Release signing
 
