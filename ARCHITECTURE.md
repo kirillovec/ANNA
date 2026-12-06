@@ -15,7 +15,7 @@ When Supabase URL and publishable/anon key are configured and migrations are app
 
 Cloud export streams pair-scoped records and private memory photos into a ZIP. Authenticated account deletion calls a server-side Edge Function. The Edge Function is in the repository but must be deployed to the intended staging project and tested with Auth + Storage before release.
 
-Reads refresh manually. There are no realtime subscriptions. The Room/WorkManager outbox retries JSON/PostgREST inserts and idempotent completion RPCs. It queues private photo uploads (up to 20 MiB each), but does not yet queue deletes, cache reads for offline use, or resolve simultaneous edits. Sign-out and cloud-account deletion are blocked while queued writes remain.
+Reads refresh manually. There are no realtime subscriptions. The SQLCipher Room/WorkManager outbox retries JSON/PostgREST writes, idempotent completion RPCs, private photo uploads (up to 20 MiB each), and idempotent deletes for tasks, events, shopping items and wishes. Shared list reads use an account/pair-scoped encrypted Room cache; pending delete tombstones hide records until replay resolves. Sign-out and cloud-account deletion are blocked while queued operations remain. Concurrent edits use last successful server-write order; no field-level merge or conflict prompt is implemented, so delayed offline updates may overwrite newer partner changes.
 
 ## Data ownership and isolation
 
@@ -44,5 +44,5 @@ Reads refresh manually. There are no realtime subscriptions. The Room/WorkManage
 - Run authorization tests with two members of one pair and a third unrelated account. Verify table CRUD, invite expiry/reuse/concurrency and private Storage isolation.
 - Deploy and test account deletion including concurrent requests and durable Storage cleanup retries.
 - Validate cloud ZIP export against large datasets and missing media.
-- Add offline media upload/delete, cached reads and conflict resolution before claiming full offline sync.
+- Add field-level conflict detection/merge and offline media-delete cleanup before claiming full offline sync.
 - Complete public privacy/deletion pages, accurate Play Data Safety declarations, signed AAB and physical two-device QA.
