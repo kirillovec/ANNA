@@ -177,8 +177,8 @@ class DuoOutboxWorker(
                 )
                 dao.remove(operation.operationId)
             } catch (error: DuoHttpException) {
-                dao.recordFailure(operation.operationId, error.message ?: "HTTP ${error.statusCode}", permanent = error.statusCode !in 401..499)
-                if (error.statusCode == 401 || error.statusCode >= 500) return Result.retry()
+                dao.recordFailure(operation.operationId, error.message ?: "HTTP ${error.statusCode}", permanent = error.statusCode != 401 && error.statusCode != 429 && error.statusCode < 500)
+                if (error.statusCode == 401 || error.statusCode == 429 || error.statusCode >= 500) return Result.retry()
             } catch (error: Exception) {
                 dao.recordFailure(operation.operationId, error.message ?: "Network request failed", permanent = false)
                 return Result.retry()
