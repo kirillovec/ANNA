@@ -1,4 +1,4 @@
--- Read-only assertions for migration 20261206160451.
+-- Read-only assertions for migration 20261206160625.
 -- Run with a privileged SQL role after applying the migration.
 
 do $$
