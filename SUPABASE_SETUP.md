@@ -11,7 +11,7 @@
 
 ## 2. Применить схему
 
-Примените все SQL-файлы из `supabase/migrations/` строго по порядку номеров: `0001` … `0013`. Каждый файл выполняйте целиком и переходите к следующему только после успешного результата.
+Примените все SQL-файлы из `supabase/migrations/` в лексикографическом порядке: `0001` … `0013`, затем timestamped migrations `20261206160625_rls_policy_performance_cleanup.sql` и `20261206160928_move_security_definers_private.sql`. Каждый файл выполняйте целиком и переходите к следующему только после успешного результата.
 
 Особенно важные миграции:
 - `0007` задаёт SQL-привилегии роли `authenticated` и RPC-функции отметок выполнения.
@@ -20,8 +20,10 @@
 - `0010` добавляет durable Storage cleanup queue и разрешает только анонимизацию creator ID.
 - `0011` и `0012` исправляют PL/pgSQL name-resolution для RPC удаления.
 - `0013` добавляет owner-scoped Storage UPDATE policy для безопасного `x-upsert` при повторной загрузке фото.
+- `20261206160625` убирает дубли RLS-политик, разделяет shared-read и owner-write права, оптимизирует `auth.uid()` и добавляет индексы для внешних ключей.
+- `20261206160928` переносит SECURITY DEFINER реализации в непубличную схему `private`; публичные RPC сохраняют совместимые имена, но становятся SECURITY INVOKER wrappers.
 
-После миграций выполните `supabase/verification/verify_backend.sql` в SQL Editor. Скрипт проверяет таблицы, RLS, RPC и table/column grants, приватный Storage bucket и service-role-only cleanup queue. Он не заменяет тесты с реальными пользователями.
+После миграций выполните `supabase/verification/verify_backend.sql` и `supabase/verification/verify_rls_policy_performance.sql` в SQL Editor. Rollback-only проверки `test_rls_access_transaction.sql`, `test_private_rpc_transaction.sql` и `test_account_deletion_transaction.sql` можно запускать только на disposable/staging проекте с привилегированной SQL ролью. Они откатывают тестовые записи, но не заменяют HTTP/Auth/Storage тесты с реальными пользовательскими сессиями.
 
 В Authentication → Providers включите Email. Для рабочего проекта настройте email confirmation и SMTP. Используйте два отдельных тестовых аккаунта и третий аккаунт вне пары.
 
