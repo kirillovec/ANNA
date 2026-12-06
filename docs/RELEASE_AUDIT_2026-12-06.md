@@ -13,7 +13,7 @@ Scope: release-candidate code, connected Supabase schema checks, and CI evidence
 - Supabase security advisor reports no critical findings. It reports one informational finding for the cleanup queue having RLS enabled with no client policies (intentional deny-by-default; service_role has explicit table grants and bypasses RLS) and three warnings for authenticated access to the intentional security-definer pairing RPCs (`duo_is_member`, `duo_create_pair_invite`, `duo_accept_pair_invite`). Their grants and caller checks are covered by the SQL verifier.
 - A transaction-wrapped SQL fixture test passed for both deletion cases: one member leaves and shared records are retained/anonymized with the remaining member promoted to owner; final member leaves and pair records are deleted while a durable Storage-cleanup task is created. The fixture transaction was rolled back; no persistent test users or app records were created.
 - The SQL test initially exposed two PL/pgSQL name-resolution errors. Migrations `0011` and `0012` corrected them, and the fixture test then passed.
-- The deletion Edge Function now processes durable Storage-cleanup tasks after the database transaction, so a failed Storage deletion can be retried without losing the cleanup marker. It has **not** been deployed to the connected project.
+- The deletion Edge Function was deployed to the user-confirmed test project `zjqtwpjzooczxlddtati` (region `eu-west-2`) as version 1 with JWT verification enabled. The deployed source matches the pinned `@supabase/supabase-js@2.105.0` implementation on this branch. The rollback-only SQL fixture was re-run after deployment and passed; all fixture changes were rolled back. The project still has zero Auth users, pairs, members, messages, and cleanup tasks. The Edge Function could not be invoked end-to-end from this tool session because no authenticated function-invocation/Auth-admin/Storage test interface is available; real Auth deletion and Storage cleanup remain unverified.
 - Cloud export is a streamed ZIP containing account/pair metadata, all pair-scoped content tables, and private memory photos. Photo downloads are capped at 25 MiB each and 500 MiB total. Production-like export tests remain open.
 - Room/WorkManager retries supported JSON/PostgREST inserts, idempotent completion RPCs, and private photo uploads stored as SQLCipher-encrypted BLOBs and replayed with Storage upsert semantics. The app resumes the queue after process restart and blocks sign-out/cloud-account deletion while queued changes remain. Deletion of existing records, cached offline reads, and simultaneous-edit conflict resolution are not implemented.
 - The signed-release workflow exists and verifies signed APK/AAB outputs, but no signed AAB has been produced.
@@ -24,9 +24,10 @@ Scope: release-candidate code, connected Supabase schema checks, and CI evidence
 - [x] Database migrations `0001`–`0013` applied to the connected Supabase project.
 - [x] Backend schema/RLS/privilege verification passed.
 - [x] Transaction-wrapped deletion fixture test passed and rolled back.
-- [ ] Confirm the connected Supabase project is the intended staging environment before deploying destructive Edge Function behavior.
-- [ ] Deploy and test `delete-account` Edge Function, including Auth deletion and retryable private Storage cleanup.
-- [ ] Run end-to-end deletion tests with two real staging accounts, including simultaneous deletion and Storage/Auth failure retries.
+- [x] User confirmed the connected Supabase project is a disposable test environment for deployment and isolated test data.
+- [x] Deploy `delete-account` Edge Function (version 1, JWT verification enabled).
+- [x] Re-run rollback-only SQL deletion fixtures after deployment; project remains empty.
+- [ ] Invoke the deployed function with real temporary Auth accounts and verify Auth deletion and retryable private Storage cleanup; the current tool session has no Auth-admin or function-invocation interface.
 - [ ] Configure Supabase Auth email OTP/SMTP and redirect URLs for the public deletion page.
 
 ### P0 — backend security and integration
@@ -54,6 +55,6 @@ Scope: release-candidate code, connected Supabase schema checks, and CI evidence
 
 ## Current release decision
 
-**Not release-ready.** Backend schema checks and a rollback-only SQL deletion fixture passed. Android CI (run #267) and Edge Function CI (run #62) both passed on code/dependency commit `0d37926`; the latest docs-only head also passed Edge Function CI. The Edge Function is not deployed; the connected project has not been confirmed as staging; public legal pages are not published; signing secrets/AAB are unverified; and real two-device QA has not been performed.
+**Not release-ready.** Backend schema checks and rollback-only SQL deletion fixtures passed. Android CI (run #267) and Edge Function CI (run #62) passed on code/dependency commit `0d37926`; the latest docs-only head also passed Edge Function CI. The deletion Edge Function is deployed to the user-confirmed test project, but live Auth/Storage invocation tests remain blocked by missing invocation tooling. Supabase Advisor still reports performance-policy warnings; public legal pages are not published; signing secrets/AAB are unverified; and real two-device QA has not been performed.
 
 No production account or app content was modified during the SQL fixture test.
