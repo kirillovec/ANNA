@@ -88,7 +88,7 @@ fun DuoApp() {
                 Tab.HOME -> HomeScreen(
                     onPair = { showPairing = true },
                     onSettings = { showSettings = true },
-                    pairConnected = store.readText("supabase_pair_id").isNotBlank(),
+                    pairExists = store.readText("supabase_pair_id").isNotBlank(),
                     messages = store.read("messages").size,
                     memories = store.read("memories").size,
                     tasks = store.read("tasks").size,
