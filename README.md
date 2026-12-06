@@ -23,7 +23,7 @@ A private, Android-first shared space for two people. Built with Kotlin and Jetp
 
 This is a release candidate, not a finished production release. The connected Supabase project has migrations 0001–0012 applied; the backend schema/RLS smoke verification and transaction-wrapped account-deletion fixture test passed. The project currently reports zero app records. The project is not yet confirmed as the intended staging environment, and the deletion Edge Function has not been deployed.
 
-Cloud export is implemented as a ZIP containing pair-scoped records and private memory photos, but needs staging tests with production-like data and missing media. Offline retry currently covers JSON/PostgREST inserts and completion RPCs; it does not yet queue photo uploads or deletes, cache reads for offline use, or resolve simultaneous edits. Reads refresh manually; realtime subscriptions and push notifications are not implemented.
+Cloud export is implemented as a ZIP containing pair-scoped records and private memory photos, but needs staging tests with production-like data and missing media. Offline retry currently covers JSON/PostgREST inserts, completion RPCs and private photo uploads; it does not yet queue deletes, cache reads for offline use, or resolve simultaneous edits. Reads refresh manually; realtime subscriptions and push notifications are not implemented.
 
 The external deletion page and privacy policy are prepared but intentionally not published while legal contact, retention, age-group, Supabase and Auth redirect fields remain incomplete. The signed AAB has not been built. Physical two-device acceptance testing remains open.
 
