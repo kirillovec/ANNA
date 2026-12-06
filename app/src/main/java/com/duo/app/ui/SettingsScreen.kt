@@ -180,10 +180,10 @@ internal fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
             Text(status, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
         }
         TextButton(onClick = {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://kirillovec.github.io/DUO-Android/privacy-policy.html")))
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://kirillovec.github.io/ANNA/privacy-policy.html")))
         }) { Text("Политика конфиденциальности") }
         TextButton(onClick = {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://kirillovec.github.io/DUO-Android/account-deletion.html")))
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://kirillovec.github.io/ANNA/account-deletion.html")))
         }) { Text("Веб-страница удаления аккаунта") }
     }
 
