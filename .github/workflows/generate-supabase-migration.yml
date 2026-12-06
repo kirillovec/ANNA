@@ -1,0 +1,32 @@
+name: Generate Supabase migration filename
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/generate-supabase-migration.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.5.0
+      - name: Verify CLI and create migration with official command
+        id: migration
+        shell: bash
+        run: |
+          supabase --version
+          supabase migration --help
+          supabase migration new move_security_definers_private
+          file="$(ls -t supabase/migrations/*.sql | head -n 1)"
+          echo "path=$file" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: supabase-migration-skeleton-private-functions
+          path: ${{ steps.migration.outputs.path }}
+          if-no-files-found: error
