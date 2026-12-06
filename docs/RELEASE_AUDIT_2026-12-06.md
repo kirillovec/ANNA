@@ -7,7 +7,8 @@ Scope: static repository review of the current release-hardening branch. This do
 - Android CI on commit `d4676db2ec240cbacc92be1fe250518b8c31efcf` completed successfully: unit tests, debug APK build, APK existence check, and artifact upload all passed.
 - Pure input validation has unit tests for invite-code format, amount parsing/rounding/overflow, strict calendar dates, and Stockholm daylight-saving gaps/overlaps.
 - Local preferences use AndroidX EncryptedSharedPreferences backed by Android Keystore. Legacy plaintext preferences are cleared only after encrypted migration commits successfully.
-- Supabase migrations `0001`–`0009` define pair membership, one-time hashed invitations, pair-scoped RLS, private media storage, restricted update grants, and privacy-preserving account deletion. Migration `0009` has not been applied to a live project.
+- Supabase migrations `0001`–`0009` define pair membership, one-time hashed invitations, pair-scoped RLS, private media storage, restricted update grants, and privacy-preserving account deletion.
+- On 2026-12-06 the connected Supabase project reported migrations `0001`–`0009` applied; all 12 app tables had RLS enabled and zero rows. The repository verification SQL passed, and a read-only privilege check confirmed the deletion-preparation RPC is executable by `service_role` only. The deletion Edge Function is not deployed.
 - The backend verification SQL checks schema objects, RLS enabled flags, RPC/table privileges, private bucket existence, and protected column grants. It is a schema/privilege smoke check, not an end-to-end RLS penetration test.
 - Cloud export now downloads all pair-scoped content tables and private memory photos into a JSON archive (photo payloads are base64, 100 MiB total photo cap). It is implemented in the client but requires staging verification.
 - Authenticated account deletion now has a server-side Edge Function and an in-app confirmation path. If a partner remains, shared records are retained and the departing member's author identifiers are anonymized; the final member's pair and private Storage folder are removed. The migration and Edge Function still need deployment and staging tests.
@@ -40,8 +41,8 @@ A draft [Google Play Data Safety worksheet](PLAY_DATA_SAFETY_WORKSHEET.md) and [
 - [~] Cloud export covers all pair content tables and private memory photos; verify large exports and deleted/missing media in staging. Local-only export remains separately available.
 
 ### P0 — backend security and integration
-- [ ] Apply migrations `0001`–`0009` to a dedicated staging Supabase project.
-- [ ] Run `supabase/verification/verify_backend.sql` successfully in staging.
+- [x] Apply migrations `0001`–`0009` to the connected Supabase project and run the read-only backend verification successfully. Confirm the target is the intended staging environment before further deployment.
+- [x] Run `supabase/verification/verify_backend.sql` successfully against the connected project. Full two-member/third-account RLS tests remain open.
 - [ ] Execute authorization tests using two members of one pair and a third unrelated account. Test read/insert/update/delete isolation for every table and private Storage objects.
 - [ ] Test invite expiration, reuse, concurrent acceptance, full-pair rejection, and one-pair-per-user constraints.
 - [ ] Verify configured Auth email confirmation, SMTP, redirect URLs, project quotas, backups, and secret handling.
@@ -68,4 +69,4 @@ A draft [Google Play Data Safety worksheet](PLAY_DATA_SAFETY_WORKSHEET.md) and [
 
 **Not release-ready.** API 36 configuration and the new deletion/export/outbox code are in place, but CI must pass. Staging migration/RLS and deletion tests, public legal-page deployment, signed AAB, full offline-media/conflict handling, Play Console declarations, and two-device QA remain open.
 
-No live Supabase project, Play Console state, signing-secret availability, or physical-device result is inferred from repository access.
+The connected Supabase project was inspected directly. No Play Console state, signing-secret availability, or physical-device result is inferred from repository access.
