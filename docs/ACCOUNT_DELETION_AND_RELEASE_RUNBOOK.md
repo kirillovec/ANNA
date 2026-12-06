@@ -26,7 +26,7 @@ The function requires the standard Supabase Edge Function environment values:
 - `SUPABASE_ANON_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY`
 
-Keep the service-role key in Supabase's server-side secret store only. The function verifies the caller's JWT, removes the departing member's private Storage folder, applies the pair-retention/anonymization transaction, and deletes the Auth user.
+Keep the service-role key in Supabase's server-side secret store only. The function verifies the caller's JWT, retains all shared photos while a partner remains (or removes the entire pair Storage folder when the final member leaves), applies the pair-retention/anonymization transaction, and deletes the Auth user.
 
 ## 3. Verify deletion in staging
 
