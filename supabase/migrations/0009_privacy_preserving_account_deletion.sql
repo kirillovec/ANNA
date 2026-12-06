@@ -86,9 +86,10 @@ begin
         where duo_messages.sender_id = target_user and duo_messages.pair_id = current_pair;
       update public.duo_memories set created_by = null
         where duo_memories.created_by = target_user and duo_memories.pair_id = current_pair;
-      update public.duo_tasks set created_by = null, assigned_to = null
-        where duo_tasks.created_by = target_user and duo_tasks.pair_id = current_pair
-           or duo_tasks.assigned_to = target_user and duo_tasks.pair_id = current_pair;
+      update public.duo_tasks set created_by = null
+        where duo_tasks.created_by = target_user and duo_tasks.pair_id = current_pair;
+      update public.duo_tasks set assigned_to = null
+        where duo_tasks.assigned_to = target_user and duo_tasks.pair_id = current_pair;
       update public.duo_events set created_by = null
         where duo_events.created_by = target_user and duo_events.pair_id = current_pair;
       update public.duo_shopping_items set created_by = null
