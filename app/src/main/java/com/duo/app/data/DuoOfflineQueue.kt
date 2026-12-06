@@ -1,0 +1,186 @@
+package com.duo.app.data
+
+import android.content.Context
+import android.util.Base64
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import net.sqlcipher.database.SQLiteDatabase
+import net.sqlcipher.database.SupportFactory
+import java.security.SecureRandom
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+@Entity(tableName = "duo_outbox")
+data class PendingDuoOperation(
+    @PrimaryKey val operationId: String,
+    val ownerUserId: String,
+    val path: String,
+    val payloadJson: String,
+    val preferHeader: String,
+    val createdAtMillis: Long,
+    val attempts: Int = 0,
+    val lastError: String? = null
+)
+
+@Dao
+interface DuoOutboxDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun enqueue(operation: PendingDuoOperation)
+
+    @Query("SELECT * FROM duo_outbox ORDER BY createdAtMillis ASC LIMIT 50")
+    suspend fun pending(): List<PendingDuoOperation>
+
+    @Query("UPDATE duo_outbox SET attempts = attempts + 1, lastError = :error WHERE operationId = :id")
+    suspend fun recordFailure(id: String, error: String)
+
+    @Query("DELETE FROM duo_outbox WHERE operationId = :id")
+    suspend fun remove(id: String)
+
+    @Query("SELECT COUNT(*) FROM duo_outbox")
+    suspend fun count(): Int
+}
+
+@Database(entities = [PendingDuoOperation::class], version = 1, exportSchema = false)
+abstract class DuoOutboxDatabase : RoomDatabase() {
+    abstract fun outbox(): DuoOutboxDao
+
+    companion object {
+        @Volatile private var instance: DuoOutboxDatabase? = null
+
+        fun get(context: Context): DuoOutboxDatabase = instance ?: synchronized(this) {
+            instance ?: build(context.applicationContext).also { instance = it }
+        }
+
+        private fun build(context: Context): DuoOutboxDatabase {
+            val masterKey = MasterKey.Builder(context)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                .build()
+            @Suppress("DEPRECATION")
+            val encryptedPrefs = EncryptedSharedPreferences.create(
+                context,
+                "duo_db_key_v1",
+                masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            )
+            var encoded = encryptedPrefs.getString("sqlcipher_passphrase", null)
+            if (encoded.isNullOrBlank()) {
+                val random = ByteArray(32).also { SecureRandom().nextBytes(it) }
+                encoded = Base64.encodeToString(random, Base64.NO_WRAP)
+                check(encryptedPrefs.edit().putString("sqlcipher_passphrase", encoded).commit()) {
+                    "Could not persist encrypted database key"
+                }
+            }
+            val passphrase = SQLiteDatabase.getBytes(encoded.toCharArray())
+            return Room.databaseBuilder(context, DuoOutboxDatabase::class.java, "duo_outbox.db")
+                .openHelperFactory(SupportFactory(passphrase))
+                .build()
+        }
+    }
+}
+
+object DuoOfflineQueue {
+    suspend fun enqueue(
+        context: Context,
+        path: String,
+        payloadJson: String,
+        preferHeader: String
+    ): Boolean = withContext(Dispatchers.IO) {
+        val appContext = context.applicationContext
+        val ownerUserId = LocalStore(appContext).readText("supabase_user_id")
+        if (ownerUserId.isBlank()) return@withContext false
+
+        DuoOutboxDatabase.get(appContext).outbox().enqueue(
+            PendingDuoOperation(
+                operationId = UUID.randomUUID().toString(),
+                ownerUserId = ownerUserId,
+                path = path,
+                payloadJson = payloadJson,
+                preferHeader = preferHeader,
+                createdAtMillis = System.currentTimeMillis()
+            )
+        )
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+        val work = OneTimeWorkRequestBuilder<DuoOutboxWorker>()
+            .setConstraints(constraints)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(appContext).enqueueUniqueWork(
+            "duo-offline-outbox",
+            ExistingWorkPolicy.KEEP,
+            work
+        )
+        true
+    }
+}
+
+class DuoOutboxWorker(
+    appContext: Context,
+    params: WorkerParameters
+) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result {
+        val store = LocalStore(applicationContext)
+        val dao = DuoOutboxDatabase.get(applicationContext).outbox()
+        val operations = dao.pending()
+        if (operations.isEmpty()) return Result.success()
+
+        val currentUserId = store.readText("supabase_user_id")
+        val accessToken = try {
+            val refreshToken = store.readText("supabase_refresh_token")
+            if (refreshToken.isNotBlank()) {
+                val session = SupabaseClient.refreshSession(refreshToken)
+                session.accessToken?.let { store.writeText("supabase_access_token", it) }
+                session.refreshToken?.let { store.writeText("supabase_refresh_token", it) }
+            }
+            store.readText("supabase_access_token").takeIf { it.isNotBlank() }
+        } catch (error: Exception) {
+            operations.forEach { dao.recordFailure(it.operationId, error.message ?: "Session refresh failed") }
+            return Result.retry()
+        } ?: return Result.retry()
+
+        for (operation in operations) {
+            if (operation.ownerUserId != currentUserId || currentUserId.isBlank()) {
+                dao.recordFailure(operation.operationId, "Operation belongs to a different signed-in account")
+                continue
+            }
+            try {
+                SupabaseClient.replayQueuedRequest(
+                    operation.path,
+                    operation.payloadJson,
+                    operation.preferHeader,
+                    accessToken
+                )
+                dao.remove(operation.operationId)
+            } catch (error: DuoHttpException) {
+                dao.recordFailure(operation.operationId, error.message ?: "HTTP ${error.statusCode}")
+                if (error.statusCode == 401 || error.statusCode >= 500) return Result.retry()
+            } catch (error: Exception) {
+                dao.recordFailure(operation.operationId, error.message ?: "Network request failed")
+                return Result.retry()
+            }
+        }
+
+        return if (dao.pending().isEmpty()) Result.success() else Result.retry()
+    }
+}
