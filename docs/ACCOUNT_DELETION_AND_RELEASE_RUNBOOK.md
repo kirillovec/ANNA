@@ -1,10 +1,15 @@
 # Account deletion and legal-page deployment runbook
 
-This is an operator checklist. Do not run it against production until the staging test matrix below passes.
+This is an operator checklist. Do not deploy destructive account-deletion behavior to production until the staging test matrix below passes.
 
-## 1. Apply the database migration to staging
+## 1. Apply database migrations to staging
 
-The new migration is `supabase/migrations/0009_privacy_preserving_account_deletion.sql`.
+Migrations are in `supabase/migrations/0001`–`0012`. The current account-deletion design is:
+
+- If one member leaves, the remaining member becomes pair owner. Shared content and photos remain; the departing member's author identifiers are anonymized.
+- If the final member leaves, the pair and its relational content are deleted in one database transaction.
+- The transaction creates a durable Storage-cleanup task. The Edge Function removes the pair's private media and only then deletes the Auth user. Failed media cleanup remains retryable.
+- The deletion RPC is executable only by `service_role`; the cleanup queue is inaccessible to client roles.
 
 With the Supabase CLI authenticated and linked to the dedicated staging project:
 
@@ -13,7 +18,7 @@ supabase link --project-ref YOUR_STAGING_PROJECT_REF
 supabase db push
 ```
 
-Confirm migrations 0001–0009 are recorded as applied. Never put a service-role key in the Android app or Git repository.
+Confirm migrations 0001–0012 are recorded as applied. Never put a service-role key in the Android app or Git repository.
 
 ## 2. Deploy the deletion Edge Function
 
@@ -26,29 +31,30 @@ The function requires the standard Supabase Edge Function environment values:
 - `SUPABASE_ANON_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY`
 
-Keep the service-role key in Supabase's server-side secret store only. The function verifies the caller's JWT, retains all shared photos while a partner remains (or removes the entire pair Storage folder when the final member leaves), applies the pair-retention/anonymization transaction, and deletes the Auth user.
+Keep the service-role key in Supabase's server-side secret store only. The function verifies the caller's JWT, invokes the pair-retention/anonymization transaction, drains durable private-Storage cleanup tasks, and deletes only the authenticated user's Auth account.
 
 ## 3. Verify deletion in staging
 
 Create accounts A and B, pair them, and create records and photos from both accounts.
 
-- Delete A while B remains: A can no longer sign in; B can still read all shared content and photos from both members; author IDs belonging to A are null; B can continue using the pair.
+- Delete A while B remains: A can no longer sign in; B can still read all shared content and photos from both members; author IDs belonging to A are null; B is promoted to pair owner.
 - Delete B after A has already left: the final pair and all its rows are removed; the pair's Storage folder is empty.
-- Retry after a simulated Storage failure: membership and account must remain intact.
-- Retry after the database cleanup succeeded but Auth deletion failed: the operation must complete safely without deleting B's content.
+- Simultaneous deletion: start deletion for A and B at nearly the same time; exactly one request must enqueue final Storage cleanup, and no private files may remain.
+- Retry after a simulated Storage failure: the durable cleanup task remains; retry completes cleanup without restoring membership or deleting B's content.
+- Retry after the database cleanup succeeded but Auth deletion failed: the pending Storage cleanup (if any) is drained and Auth deletion completes safely.
 - Try calling the Edge Function without a JWT and with an expired JWT: both must be rejected.
-- Verify that a user cannot invoke the service-role RPC directly.
+- Verify that a user cannot invoke the service-role RPC or read/write the cleanup queue directly.
 
-Also test an account with no pair and a pair with only one member.
+Also test an account with no pair and a pair with only one member. The repository SQL verification includes a transaction-wrapped fixture test for both partner-retention and final-member deletion; this is not a substitute for full Edge Function + Storage staging tests.
 
 ## 4. Publish the external deletion page
 
 The public page is `docs/account-deletion.html`. Before deployment:
-- Replace `REPLACE_WITH_HTTPS_SUPABASE_PROJECT_URL` and `REPLACE_WITH_SUPABASE_PUBLISHABLE_KEY` with the staging values for staging tests and production values for production.
+- Replace `REPLACE_WITH_HTTPS_SUPABASE_PROJECT_URL` and `REPLACE_WITH_SUPABASE_PUBLISHABLE_KEY` with the correct project values.
 - Configure Supabase Auth email OTP/SMTP and add the exact page URL to allowed redirect URLs.
 - Confirm the email link returns to the page and the delete button invokes the deployed Edge Function successfully.
 
-The GitHub Pages workflow deploys the `docs/` directory from `main`, and intentionally fails while legal or Supabase placeholders remain. In repository Settings → Pages, select **GitHub Actions** as the deployment source. The intended production URLs for this repository are:
+The GitHub Pages workflow publishes only `privacy-policy.html` and `account-deletion.html` from `docs/` on `main`, and intentionally fails while legal or Supabase placeholders remain. In repository Settings → Pages, select **GitHub Actions** as the deployment source. The intended URLs are:
 - `https://kirillovec.github.io/DUO-Android/privacy-policy.html`
 - `https://kirillovec.github.io/DUO-Android/account-deletion.html`
 
@@ -56,7 +62,7 @@ Do not submit these URLs to Google Play until Pages deployment succeeds and both
 
 ## 5. Finish the privacy policy and Play disclosures
 
-Complete the legal developer name, contact email, postal address/country, effective date, age group, actual hosting region, retention/backup periods, subprocessors, and request-processing timelines in `docs/privacy-policy.html` and `docs/PRIVACY_POLICY_DRAFT.md`. Verify every statement against the production environment and applicable law. The templates are not legal advice and must not be published with placeholders.
+Complete the legal developer name, contact email, postal address/country, effective date, age group, retention/backup periods, subprocessors, and request-processing timelines in `docs/privacy-policy.html` and `docs/PRIVACY_POLICY_DRAFT.md`. The currently connected Supabase project reports region `eu-west-2` (London, UK); verify the actual production region before publication. Verify every statement against the production environment and applicable law. Templates are not legal advice and must not be published with placeholders.
 
 Update the Play Console Data Safety and account/data deletion sections to match the shipped binary and production services.
 
@@ -83,4 +89,4 @@ Use two separate Android devices and two distinct accounts:
 - Delete A and verify B retains the pair and shared content; then delete B and verify final cleanup.
 - Test token expiry/refresh, sign-out with queued operations, process death, low storage, and failed photo upload.
 
-The Room/WorkManager queue currently covers JSON/PostgREST inserts and idempotent completion RPCs. Photo uploads, deletion of existing records, conflict resolution for simultaneous edits, and real-device acceptance still require dedicated implementation/testing before claiming full offline sync.
+The Room/WorkManager queue covers JSON/PostgREST inserts and idempotent completion RPCs. Photo uploads, deletion of existing records, cached offline reads, and simultaneous-edit conflict resolution remain out of scope. The app now blocks sign-out and cloud-account deletion while queued changes remain, to avoid silently discarding unsynced operations.
