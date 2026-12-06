@@ -85,8 +85,9 @@ Deno.serve(async (request: Request) => {
   if (userError || !userData.user) return json(401, { error: "Session is invalid or expired" });
   const userId = userData.user.id;
 
-  // Delete this member's private media before mutating membership. If storage
-  // cleanup fails, the account and pair membership remain intact for retry.
+  // Pair photos are shared content. Preserve every photo while another
+  // member remains; remove the entire pair folder only when this is the last
+  // member. If cleanup fails, account and membership remain intact for retry.
   const { data: memberships, error: membershipError } = await admin
     .from("duo_pair_members")
     .select("pair_id")
@@ -104,8 +105,9 @@ Deno.serve(async (request: Request) => {
         .limit(1);
       if (othersError) throw new Error("Could not inspect remaining pair members");
 
-      const prefix = others?.length ? `${pairId}/${userId}` : pairId;
-      await removeObjects(admin.storage.from("duo-private"), prefix);
+      if (!others?.length) {
+        await removeObjects(admin.storage.from("duo-private"), pairId);
+      }
     }
   } catch (error) {
     return json(500, {
