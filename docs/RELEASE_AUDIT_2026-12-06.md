@@ -4,11 +4,11 @@ Scope: release-candidate code, connected Supabase schema checks, and CI evidence
 
 ## Verified
 
-- Android CI on commit `0942a41` completed successfully: unit tests, API 36 debug APK build, APK existence verification, and artifact upload all passed. Subsequent code changes require their own CI run before being treated as validated.
-- Supabase Edge Function CI on `0942a41` completed successfully with `deno check`.
+- Android CI on commit `1cd4a7a` completed successfully: unit tests, API 36 debug APK build, APK existence verification, and artifact upload all passed. Artifact `DUO-debug-apk` ID `15986915361` was downloaded and ZIP/APK integrity verified. Later queue-hardening and migration-0013 changes still require their own CI run before being treated as validated.
+- Supabase Edge Function CI completed successfully with `deno check` on the updated deletion function.
 - Pure input-validation unit tests cover invite-code format, amount parsing/rounding/overflow, strict calendar dates, and Stockholm daylight-saving gaps/overlaps.
 - Local preferences use AndroidX EncryptedSharedPreferences backed by Android Keystore. The Room outbox uses SQLCipher and WorkManager.
-- The connected Supabase project is active in region `eu-west-2` (London, UK). Migrations `0001`–`0013` have been applied. All 12 app tables have RLS enabled; the app tables currently contain zero rows.
+- The connected Supabase project is active in region `eu-west-2` (London, UK). Migrations `0001`–`0013` have been applied. Android CI embeds only the public project URL and publishable key; no service-role key or JWT secret was found in the candidate DEX. All 12 app tables have RLS enabled; the app tables currently contain zero rows.
 - `supabase/verification/verify_backend.sql` passed after migration `0013`. It checks RLS, table and column privileges, RPC grants, private Storage bucket policies, and the service-role-only durable cleanup queue, including owner-scoped Storage UPDATE for photo upserts.
 - A transaction-wrapped SQL fixture test passed for both deletion cases: one member leaves and shared records are retained/anonymized with the remaining member promoted to owner; final member leaves and pair records are deleted while a durable Storage-cleanup task is created. The fixture transaction was rolled back; no persistent test users or app records were created.
 - The SQL test initially exposed two PL/pgSQL name-resolution errors. Migrations `0011` and `0012` corrected them, and the fixture test then passed.
@@ -53,6 +53,6 @@ Scope: release-candidate code, connected Supabase schema checks, and CI evidence
 
 ## Current release decision
 
-**Not release-ready.** Backend schema checks and a rollback-only SQL deletion fixture passed, and the Android/Edge Function CI passed on commit `0942a41`. The current uncommitted-in-CI branch head still needs fresh CI. The Edge Function is not deployed; the connected project has not been confirmed as staging; public legal pages are not published; signing secrets/AAB are unverified; and real two-device QA has not been performed.
+**Not release-ready.** Backend schema checks and a rollback-only SQL deletion fixture passed, and the Android/Edge Function CI passed on commit `0942a41`. The latest branch head still needs fresh CI. The Edge Function is not deployed; the connected project has not been confirmed as staging; public legal pages are not published; signing secrets/AAB are unverified; and real two-device QA has not been performed.
 
 No production account or app content was modified during the SQL fixture test.
