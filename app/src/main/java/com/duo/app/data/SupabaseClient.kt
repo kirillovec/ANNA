@@ -513,9 +513,14 @@ object SupabaseClient {
                     var offset = 0
                     var first = true
                     while (true) {
+                        val order = when (table) {
+                            "duo_pair_members" -> "&order=joined_at.asc,user_id.asc"
+                            "duo_pairs" -> "&order=id.asc"
+                            else -> "&order=created_at.asc,id.asc"
+                        }
                         val query = when (table) {
-                            "duo_pairs" -> "/rest/v1/duo_pairs?select=id,name,created_by,created_at&id=eq.$safePairId&limit=1000&offset=$offset"
-                            else -> "/rest/v1/$table?select=*&pair_id=eq.$safePairId&limit=1000&offset=$offset"
+                            "duo_pairs" -> "/rest/v1/duo_pairs?select=id,name,created_by,created_at&id=eq.$safePairId&limit=1000&offset=$offset$order"
+                            else -> "/rest/v1/$table?select=*&pair_id=eq.$safePairId&limit=1000&offset=$offset$order"
                         }
                         val page = JSONArray(getRequest(query, accessToken))
                         for (index in 0 until page.length()) {
