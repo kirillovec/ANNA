@@ -36,6 +36,7 @@ import com.duo.app.data.DuoTask
 import com.duo.app.data.DuoWish
 import com.duo.app.data.LocalStore
 import com.duo.app.data.SupabaseClient
+import com.duo.app.data.QueuedOfflineException
 import kotlinx.coroutines.launch
 
 @Composable
@@ -140,7 +141,11 @@ internal fun CloserScreen(store: LocalStore) {
                                             remoteAnswers = listOf(saved) + remoteAnswers.filterNot { it.questionKey == saved.questionKey && it.userId == saved.userId }
                                             status = "Ответ сохранён и доступен участнику пары."
                                         } catch (error: Exception) {
-                                            status = "Ответ сохранён локально: ${error.message ?: "сервер недоступен"}"
+                                            status = if (error is QueuedOfflineException) {
+                                                "Ответ сохранён в защищённой очереди."
+                                            } else {
+                                                "Ответ сохранён локально: ${error.message ?: "сервер недоступен"}"
+                                            }
                                         } finally {
                                             answer = ""
                                             loading = false
@@ -192,7 +197,11 @@ internal fun CloserScreen(store: LocalStore) {
                                     remoteMoods = SupabaseClient.loadMoods(pairId, token)
                                     status = "Настроение сохранено для вашей пары."
                                 } catch (error: Exception) {
-                                    status = "Сохранено локально: ${error.message ?: "сервер недоступен"}"
+                                    status = if (error is QueuedOfflineException) {
+                                        "Настроение сохранено в защищённой очереди."
+                                    } else {
+                                        "Сохранено локально: ${error.message ?: "сервер недоступен"}"
+                                    }
                                 } finally { loading = false }
                             }
                         }
@@ -234,9 +243,13 @@ internal fun CloserScreen(store: LocalStore) {
                                 remoteWishes = remoteWishes + wish
                                 status = "Желание добавлено в общий список."
                             } catch (error: Exception) {
-                                localWishes = localWishes + value
-                                store.write("wishes", localWishes)
-                                status = "Нет связи. Желание сохранено локально."
+                                if (error is QueuedOfflineException) {
+                                    status = "Желание сохранено в защищённой очереди."
+                                } else {
+                                    localWishes = localWishes + value
+                                    store.write("wishes", localWishes)
+                                    status = "Нет связи. Желание сохранено локально."
+                                }
                             } finally {
                                 draft = ""
                                 loading = false
