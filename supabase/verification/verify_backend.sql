@@ -41,6 +41,15 @@ begin
     end if;
   end loop;
 
+  if not has_function_privilege('authenticated', 'public.duo_is_member(uuid)', 'EXECUTE') then
+    raise exception 'authenticated cannot execute duo_is_member';
+  end if;
+  if has_function_privilege('anon', 'public.duo_is_member(uuid)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.duo_create_pair_invite()', 'EXECUTE')
+     or has_function_privilege('anon', 'public.duo_accept_pair_invite(text)', 'EXECUTE') then
+    raise exception 'anon has access to protected pairing/member RPCs';
+  end if;
+
   if not has_function_privilege('authenticated', 'public.duo_create_pair_invite()', 'EXECUTE') then
     raise exception 'authenticated cannot execute duo_create_pair_invite';
   end if;
@@ -89,15 +98,20 @@ begin
 
   if has_column_privilege('authenticated', 'public.duo_tasks', 'created_by', 'UPDATE')
      or has_column_privilege('authenticated', 'public.duo_tasks', 'pair_id', 'UPDATE')
+     or has_column_privilege('authenticated', 'public.duo_events', 'created_by', 'UPDATE')
+     or has_column_privilege('authenticated', 'public.duo_events', 'pair_id', 'UPDATE')
      or has_column_privilege('authenticated', 'public.duo_shopping_items', 'created_by', 'UPDATE')
-     or has_column_privilege('authenticated', 'public.duo_wishes', 'created_by', 'UPDATE') then
+     or has_column_privilege('authenticated', 'public.duo_shopping_items', 'pair_id', 'UPDATE')
+     or has_column_privilege('authenticated', 'public.duo_wishes', 'created_by', 'UPDATE')
+     or has_column_privilege('authenticated', 'public.duo_wishes', 'pair_id', 'UPDATE') then
     raise exception 'authenticated can modify protected creator/pair columns';
   end if;
 
   if not has_column_privilege('authenticated', 'public.duo_tasks', 'is_done', 'UPDATE')
+     or not has_column_privilege('authenticated', 'public.duo_events', 'starts_at', 'UPDATE')
      or not has_column_privilege('authenticated', 'public.duo_shopping_items', 'is_bought', 'UPDATE')
      or not has_column_privilege('authenticated', 'public.duo_wishes', 'is_done', 'UPDATE') then
-    raise exception 'authenticated is missing shared completion column privileges';
+    raise exception 'authenticated is missing shared business-column update privileges';
   end if;
 
   if not has_table_privilege('authenticated', 'public.duo_messages', 'SELECT')
