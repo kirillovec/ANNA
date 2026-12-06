@@ -43,6 +43,15 @@ jobs:
           "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;35.0.0"
       - name: Run unit tests
         run: gradle --no-daemon --stacktrace :app:testDebugUnitTest
+      - name: Audit release dependencies for common ads and analytics SDKs
+        shell: bash
+        run: |
+          gradle --no-daemon :app:dependencies --configuration releaseRuntimeClasspath > "$RUNNER_TEMP/release-dependencies.txt"
+          if grep -Ei 'play-services-ads|firebase-analytics|firebase-crashlytics|appsflyer|adjust-android|amplitude|mixpanel|segment-analytics|appmetrica|flurry|branch-sdk' "$RUNNER_TEMP/release-dependencies.txt"; then
+            echo "::warning::Review the listed dependency coordinates for Play Data Safety disclosures."
+          else
+            echo "No common advertising or analytics SDK markers found in releaseRuntimeClasspath."
+          fi
       - name: Run SQLCipher Room migration instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
