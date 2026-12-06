@@ -73,10 +73,25 @@ object SupabaseClient {
             lastRefreshSession?.let { return@withLock it }
         }
 
-        val refreshed = authRequest(
-            "token?grant_type=refresh_token",
-            JSONObject().put("refresh_token", refreshToken)
-        )
+        val refreshed = try {
+            authRequest(
+                "token?grant_type=refresh_token",
+                JSONObject().put("refresh_token", refreshToken)
+            )
+        } catch (error: IOException) {
+            if (error is DuoHttpException) throw error
+            // A network outage must not prevent use of a still-valid access token.
+            // If that token is expired, the subsequent protected request returns 401
+            // and is deliberately not served from the offline cache.
+            val store = LocalStore(com.duo.app.DuoApplication.appContext)
+            val cachedAccessToken = store.readText("supabase_access_token")
+            if (cachedAccessToken.isBlank()) throw error
+            DuoAuthSession(
+                accessToken = cachedAccessToken,
+                refreshToken = refreshToken,
+                userId = store.readText("supabase_user_id").takeIf { it.isNotBlank() }
+            )
+        }
         lastRefreshInput = refreshToken
         lastRefreshSession = refreshed
         lastRefreshAtMs = System.currentTimeMillis()
