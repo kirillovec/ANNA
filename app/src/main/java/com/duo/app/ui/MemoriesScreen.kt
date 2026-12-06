@@ -111,6 +111,7 @@ internal fun MemoriesScreen(store: LocalStore) {
                     val extension = when (mime) {
                         "image/png" -> "png"
                         "image/webp" -> "webp"
+                        "image/heic" -> "heic"
                         else -> "jpg"
                     }
                     val token = activeToken()
