@@ -502,10 +502,6 @@ object SupabaseClient {
             val photoPaths = mutableListOf<String>()
             val exportedAt = java.time.Instant.now().toString()
             val authUser = JSONObject(getRequest("/auth/v1/user", accessToken))
-            val account = JSONObject()
-                .put("userId", authUser.optString("id"))
-                .put("email", authUser.optString("email"))
-                .put("createdAt", authUser.optString("created_at"))
             val zip = ZipOutputStream(outputStream.buffered())
             try {
                 for (table in tableNames) {
@@ -575,7 +571,7 @@ object SupabaseClient {
                     .put("format", "duo-cloud-export-v1")
                     .put("exportedAt", exportedAt)
                     .put("pairId", pairId)
-                    .put("account", account)
+                    .put("account", authUser)
                     .put("tables", JSONArray(tableNames))
                     .put("photos", photoManifest)
                 zip.putNextEntry(ZipEntry("manifest.json"))
