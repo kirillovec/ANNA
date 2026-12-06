@@ -1,4 +1,4 @@
-# DUO 0.7.0 / 1.0 Release Checklist
+# ANNA 0.7.0 / 1.0 Release Checklist
 
 Related issue: #1
 
