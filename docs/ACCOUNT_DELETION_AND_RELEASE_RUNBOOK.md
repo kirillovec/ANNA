@@ -32,7 +32,7 @@ Keep the service-role key in Supabase's server-side secret store only. The funct
 
 Create accounts A and B, pair them, and create records and photos from both accounts.
 
-- Delete A while B remains: A can no longer sign in; B can still read shared content; author IDs belonging to A are null; A's private photo folder is gone; B's photos remain; B can continue using the pair.
+- Delete A while B remains: A can no longer sign in; B can still read all shared content and photos from both members; author IDs belonging to A are null; B can continue using the pair.
 - Delete B after A has already left: the final pair and all its rows are removed; the pair's Storage folder is empty.
 - Retry after a simulated Storage failure: membership and account must remain intact.
 - Retry after the database cleanup succeeded but Auth deletion failed: the operation must complete safely without deleting B's content.
