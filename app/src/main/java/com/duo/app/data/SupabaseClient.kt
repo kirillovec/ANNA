@@ -286,10 +286,12 @@ object SupabaseClient {
             "/rest/v1/duo_tasks?select=id,title,details,is_done,created_at&pair_id=eq.$pairId&order=created_at.asc",
             accessToken
         ))
+        val pendingDeletes = DuoOfflineQueue.pendingDeleteIds(com.duo.app.DuoApplication.appContext, "duo_tasks")
         return buildList {
             for (i in 0 until rows.length()) {
                 val row = rows.getJSONObject(i)
-                add(DuoTask(row.getString("id"), row.getString("title"), row.optString("details"), row.optBoolean("is_done"), row.getString("created_at")))
+                val id = row.getString("id")
+                if (id !in pendingDeletes) add(DuoTask(id, row.getString("title"), row.optString("details"), row.optBoolean("is_done"), row.getString("created_at")))
             }
         }
     }
@@ -327,10 +329,12 @@ object SupabaseClient {
             "/rest/v1/duo_events?select=id,title,details,starts_at,created_at&pair_id=eq.$pairId&order=starts_at.asc",
             accessToken
         ))
+        val pendingDeletes = DuoOfflineQueue.pendingDeleteIds(com.duo.app.DuoApplication.appContext, "duo_events")
         return buildList {
             for (i in 0 until rows.length()) {
                 val row = rows.getJSONObject(i)
-                add(DuoEvent(row.getString("id"), row.getString("title"), row.optString("details"), row.getString("starts_at"), row.getString("created_at")))
+                val id = row.getString("id")
+                if (id !in pendingDeletes) add(DuoEvent(id, row.getString("title"), row.optString("details"), row.getString("starts_at"), row.getString("created_at")))
             }
         }
     }
@@ -388,10 +392,12 @@ object SupabaseClient {
             "/rest/v1/duo_shopping_items?select=id,title,quantity,is_bought,created_at&pair_id=eq.$pairId&order=created_at.asc",
             accessToken
         ))
+        val pendingDeletes = DuoOfflineQueue.pendingDeleteIds(com.duo.app.DuoApplication.appContext, "duo_shopping_items")
         return buildList {
             for (i in 0 until rows.length()) {
                 val row = rows.getJSONObject(i)
-                add(DuoShoppingItem(row.getString("id"), row.getString("title"), row.optString("quantity"), row.optBoolean("is_bought"), row.getString("created_at")))
+                val id = row.getString("id")
+                if (id !in pendingDeletes) add(DuoShoppingItem(id, row.getString("title"), row.optString("quantity"), row.optBoolean("is_bought"), row.getString("created_at")))
             }
         }
     }
@@ -482,10 +488,12 @@ object SupabaseClient {
             "/rest/v1/duo_wishes?select=id,title,is_done,created_at&pair_id=eq.$pairId&order=created_at.asc",
             accessToken
         ))
+        val pendingDeletes = DuoOfflineQueue.pendingDeleteIds(com.duo.app.DuoApplication.appContext, "duo_wishes")
         return buildList {
             for (i in 0 until rows.length()) {
                 val row = rows.getJSONObject(i)
-                add(DuoWish(row.getString("id"), row.getString("title"), row.optBoolean("is_done"), row.getString("created_at")))
+                val id = row.getString("id")
+                if (id !in pendingDeletes) add(DuoWish(id, row.getString("title"), row.optBoolean("is_done"), row.getString("created_at")))
             }
         }
     }
