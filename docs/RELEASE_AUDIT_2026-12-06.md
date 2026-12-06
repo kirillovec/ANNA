@@ -16,6 +16,7 @@ Scope: static repository review of the current release-hardening branch. This do
 ## Changes in this branch
 
 - Updated Android Gradle Plugin to 8.13.2, Kotlin Gradle/Compose plugins to 2.3.10, and Gradle CI/release tasks to 8.13; these versions are within the current Kotlin/AGP compatibility ranges.
+- Migrated the Kotlin JVM target to the Kotlin 2.3 `compilerOptions` DSL after CI exposed the old `kotlinOptions.jvmTarget` API as an error.
 - Set `compileSdk` and `targetSdk` to 36.
 - Updated Android CI and signed-release workflow to install Android SDK platform 36.
 - Enabled Android 16 edge-to-edge system bars with contrast suitable for the app's dark theme; added safe-drawing insets to standalone pairing and settings screens.
