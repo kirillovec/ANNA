@@ -56,7 +56,7 @@ We do not sell personal information. [Confirm this statement against all actual 
 
 - Local records and session tokens are stored using Android encrypted preferences backed by Android Keystore.
 - Requests to the configured Supabase project use HTTPS when the release project URL is configured correctly.
-- The backend migrations define Row Level Security and a private Storage bucket. These controls must be tested against a staging project with two paired accounts and an unrelated third account before public release.
+- The backend migrations define Row Level Security and a private Storage bucket. SQL verification and rollback-only RLS tests with two paired fixtures and an unrelated third fixture passed in the confirmed test project. Live HTTP/Storage authorization tests with real Auth sessions remain required before public release.
 
 No method of storage or transmission can be guaranteed to be completely secure.
 
@@ -71,7 +71,7 @@ Specify:
 - whether the remaining member can retain or export shared content;
 - any limited retention required for security, fraud prevention, or legal obligations.
 
-The app now includes an authenticated in-app cloud-account deletion flow and an external email-OTP deletion page. The corresponding migration and Edge Function must be deployed and verified in staging; the external page must be configured and published over HTTPS before release. If a partner remains, that person becomes pair owner; shared pair content and photos are retained and author identifiers are anonymized. If no partner remains, the pair and its private Storage objects are deleted through a durable retryable cleanup task.
+The app includes an authenticated in-app cloud-account deletion flow and an external email-OTP deletion page. The deletion migrations and Edge Function are deployed to the confirmed test project; the SQL transaction tests passed and the deployed endpoint rejects requests without a user JWT. Authenticated account deletion, real Storage upload/download/removal, and retry after injected Storage/Auth failures remain unverified. The external page is still unconfigured and must be published over HTTPS only after legal and Supabase redirect details are supplied. If a partner remains, that person becomes pair owner; shared pair content and photos are retained and author identifiers are anonymized. If no partner remains, the pair and its private Storage objects are deleted through a durable retryable cleanup task.
 
 ## 7. User choices and requests
 
