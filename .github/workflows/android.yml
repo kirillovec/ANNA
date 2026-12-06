@@ -65,7 +65,22 @@ jobs:
           emulator-boot-timeout: 1200
           disable-linux-hw-accel: true
           disable-animations: true
-          script: gradle --no-daemon --stacktrace :app:connectedDebugAndroidTest
+          script: |
+            gradle --no-daemon --stacktrace :app:connectedDebugAndroidTest || {
+              adb logcat -d -v threadtime > "$RUNNER_TEMP/android-test-logcat.txt" || true
+              exit 1
+            }
+      - name: Upload Android test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ANNA-android-test-diagnostics
+          path: |
+            app/build/reports/androidTests/connected/debug/**
+            app/build/outputs/androidTest-results/connected/**
+            ${{ runner.temp }}/android-test-logcat.txt
+          if-no-files-found: warn
+          retention-days: 7
       - name: Build debug APK
         run: gradle --no-daemon --stacktrace -PSUPABASE_URL="$SUPABASE_URL" -PSUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" :app:assembleDebug
       - name: Verify APK exists
