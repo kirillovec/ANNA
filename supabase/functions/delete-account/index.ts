@@ -13,8 +13,16 @@ function json(status: number, body: Record<string, unknown>) {
   });
 }
 
+type StorageBucketApi = {
+  list: (path: string, options?: { limit?: number; offset?: number }) => Promise<{
+    data: Array<{ name: string; id?: string | null; metadata?: Record<string, unknown> | null }> | null;
+    error: { message: string } | null;
+  }>;
+  remove: (paths: string[]) => Promise<{ error: { message: string } | null }>;
+};
+
 async function collectObjectPaths(
-  storage: ReturnType<ReturnType<typeof createClient>["storage"]["from"]>,
+  storage: StorageBucketApi,
   prefix: string,
 ): Promise<string[]> {
   const paths: string[] = [];
@@ -37,7 +45,7 @@ async function collectObjectPaths(
 }
 
 async function removeObjects(
-  storage: ReturnType<ReturnType<typeof createClient>["storage"]["from"]>,
+  storage: StorageBucketApi,
   prefix: string,
 ) {
   const paths = await collectObjectPaths(storage, prefix);
