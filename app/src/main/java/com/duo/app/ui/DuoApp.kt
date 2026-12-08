@@ -199,7 +199,7 @@ internal class LocalStore(context: Context) {
     }
 
     fun exportData(): String = JSONObject().apply {
-        listOf("messages", "memories", "tasks", "shopping", "events", "expenses", "mood", "wishes", "answers").forEach { key ->
+        listOf("messages", "memories", "tasks", "shopping", "events", "expenses", "mood", "wishes", "answers", "game_answers").forEach { key ->
             put(key, JSONArray(read(key)))
         }
         put("format", "duo-local-export-v2")
@@ -266,7 +266,7 @@ private fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Удалить все данные Анны?") },
-            text = { Text("Будут удалены локальные сообщения, воспоминания, задачи, покупки, события, расходы, настроение, желания, ответы и сохранённые токены входа. Это действие нельзя отменить.") },
+            text = { Text("Будут удалены локальные сообщения, воспоминания, задачи, покупки, события, расходы, настроение, желания, ответы, игровые ответы и сохранённые токены входа. Это действие нельзя отменить.") },
             confirmButton = {
                 TextButton(onClick = {
                     store.clearAll()
