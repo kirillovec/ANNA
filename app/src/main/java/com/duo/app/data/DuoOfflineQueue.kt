@@ -340,6 +340,9 @@ class DuoOutboxWorker(
             val refreshToken = store.readText("supabase_refresh_token")
             if (refreshToken.isNotBlank()) {
                 val session = SupabaseClient.refreshSession(refreshToken)
+                // A concurrent sign-out/account switch may happen while refresh is in flight.
+                if (store.readText("supabase_user_id") != currentUserId) return Result.success()
+                if (!session.userId.isNullOrBlank() && session.userId != currentUserId) return Result.success()
                 session.accessToken?.let { store.writeText("supabase_access_token", it) }
                 session.refreshToken?.let { store.writeText("supabase_refresh_token", it) }
             }
