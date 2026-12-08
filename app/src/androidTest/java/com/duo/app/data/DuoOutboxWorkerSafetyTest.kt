@@ -213,16 +213,26 @@ class DuoOutboxWorkerSafetyTest {
         withCacheDatabase("duo-cache-owner-test.db") { dao ->
             dao.put(
                 CachedDuoResponse(
-                    cacheKey = "tasks:pair-a",
+                    cacheKey = "user-a:tasks:pair-a",
                     ownerUserId = "user-a",
                     pairId = "pair-a",
-                    payloadJson = "[{}]",
+                    payloadJson = "[{\"owner\":\"a\"}]",
                     cachedAtMillis = 1L
                 )
             )
+            dao.put(
+                CachedDuoResponse(
+                    cacheKey = "user-b:tasks:pair-a",
+                    ownerUserId = "user-b",
+                    pairId = "pair-a",
+                    payloadJson = "[{\"owner\":\"b\"}]",
+                    cachedAtMillis = 2L
+                )
+            )
 
-            assertNull(dao.get("tasks:pair-a", "user-b", "pair-a"))
-            assertEquals("[{}]", dao.get("tasks:pair-a", "user-a", "pair-a"))
+            assertNull(dao.get("user-a:tasks:pair-a", "user-b", "pair-a"))
+            assertEquals("[{\"owner\":\"a\"}]", dao.get("user-a:tasks:pair-a", "user-a", "pair-a"))
+            assertEquals("[{\"owner\":\"b\"}]", dao.get("user-b:tasks:pair-a", "user-b", "pair-a"))
         }
     }
 

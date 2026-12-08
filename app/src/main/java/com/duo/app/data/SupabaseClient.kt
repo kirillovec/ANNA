@@ -857,7 +857,7 @@ object SupabaseClient {
         // a late response cannot be cached under a newly signed-in account.
         val ownerUserId = accessTokenUserId(accessToken)
             ?: LocalStore(appContext).readText("supabase_user_id")
-        val cacheKey = "$collection:$pairId"
+        val cacheKey = "$ownerUserId:$collection:$pairId"
         return try {
             getRequest(path, accessToken).also { response ->
                 runCatching {
