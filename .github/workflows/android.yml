@@ -68,7 +68,6 @@ jobs:
           fi
           RPC_BODY="$(curl -sS --max-time 20 -X POST \
             -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
-            -H "Authorization: Bearer $SUPABASE_PUBLISHABLE_KEY" \
             -H "Content-Type: application/json" -d '{}' \
             "$SUPABASE_URL/rest/v1/rpc/duo_create_pair_invite" || true)"
           if echo "$RPC_BODY" | grep -q "PGRST202"; then
