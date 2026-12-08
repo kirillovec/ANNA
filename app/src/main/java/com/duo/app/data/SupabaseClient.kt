@@ -51,8 +51,13 @@ object SupabaseClient {
         get() = BuildConfig.SUPABASE_URL.isNotBlank() &&
             BuildConfig.SUPABASE_PUBLISHABLE_KEY.isNotBlank()
 
-    suspend fun signUp(email: String, password: String): DuoAuthSession =
-        authRequest("signup", JSONObject().put("email", email).put("password", password))
+    suspend fun signUp(email: String, password: String): DuoAuthSession {
+        val redirect = java.net.URLEncoder.encode("anna://auth/callback", "UTF-8")
+        return authRequest(
+            "signup?redirect_to=$redirect",
+            JSONObject().put("email", email).put("password", password)
+        )
+    }
 
     suspend fun signIn(email: String, password: String): DuoAuthSession =
         authRequest("token?grant_type=password", JSONObject().put("email", email).put("password", password))
