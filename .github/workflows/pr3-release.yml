@@ -116,10 +116,10 @@ jobs:
           test -s "$MAIN_AAB"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
-          MAIN_APK_CERT="$("$APKSIGNER" verify --print-certs "$MAIN_APK" | awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}')"
-          PR_APK_CERT="$("$APKSIGNER" verify --print-certs "$PR_APK" | awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}')"
-          MAIN_AAB_CERT="$(keytool -printcert -jarfile "$MAIN_AAB" | sed -n 's/^ *SHA256: //p' | head -n 1 | tr -d ':')"
-          PR_AAB_CERT="$(keytool -printcert -jarfile "$PR_AAB" | sed -n 's/^ *SHA256: //p' | head -n 1 | tr -d ':')"
+          MAIN_APK_CERT="$("$APKSIGNER" verify --print-certs "$MAIN_APK" | awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          PR_APK_CERT="$("$APKSIGNER" verify --print-certs "$PR_APK" | awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          MAIN_AAB_CERT="$(keytool -printcert -jarfile "$MAIN_AAB" | sed -n 's/^ *SHA256: //p' | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          PR_AAB_CERT="$(keytool -printcert -jarfile "$PR_AAB" | sed -n 's/^ *SHA256: //p' | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
           for value in "$MAIN_APK_CERT" "$PR_APK_CERT" "$MAIN_AAB_CERT" "$PR_AAB_CERT"; do
             test -n "$value"
           done
