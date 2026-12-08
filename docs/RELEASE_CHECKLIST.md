@@ -63,3 +63,6 @@ Related issue: #1
 ---
 
 When all **Must** items from ROADMAP 0.7.0 and the items above are done, close issue #1 and tag `v0.7.0`.
+
+- [ ] Enable Supabase Auth leaked-password protection in Dashboard → Authentication → Security and Protection.
+- [ ] Confirm latest Supabase security/performance advisors have no RLS-policy or unindexed-foreign-key findings; unused-index INFO notices are reviewed rather than blindly removed.

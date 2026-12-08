@@ -106,6 +106,13 @@ begin
      or has_table_privilege('anon', 'public.duo_storage_cleanup', 'INSERT') then
     raise exception 'Client roles must not access the Storage cleanup queue';
   end if;
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public' and tablename = 'duo_storage_cleanup'
+      and policyname = 'service role manages storage cleanup'
+  ) then
+    raise exception 'Storage cleanup queue must have an explicit service_role-only RLS policy';
+  end if;
   if not has_table_privilege('service_role', 'public.duo_storage_cleanup', 'SELECT')
      or not has_table_privilege('service_role', 'public.duo_storage_cleanup', 'INSERT')
      or not has_table_privilege('service_role', 'public.duo_storage_cleanup', 'DELETE') then

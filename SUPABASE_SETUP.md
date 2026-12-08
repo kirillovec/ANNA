@@ -111,3 +111,6 @@ Migration `0010_diary_entries.sql` creates a date-based shared diary. Both membe
 - Signing out cancels the active sync worker but does not erase the outbox. Signing in again as the same user schedules replay; another account cannot consume the previous user's operations.
 - An expired refresh token pauses replay and leaves operations retryable until interactive sign-in. Network failures use WorkManager backoff.
 - Do not clear the encrypted outbox as part of ordinary sign-out. Account deletion is a separate, explicit operation.
+
+
+Before release, enable Supabase Auth leaked-password protection in Dashboard → Authentication → Security and Protection. The connected database checks cannot change this Auth dashboard setting; it remains a project-level release gate.

@@ -45,7 +45,7 @@ begin
 
   select count(*) into missing_indexes
   from (values
-    ('public','duo_answers_user_id_idx'),('public','duo_diary_pair_date_idx'),('public','duo_events_created_by_idx'),
+    ('public','duo_answers_user_id_idx'),('public','duo_diary_created_by_idx'),('public','duo_diary_pair_date_idx'),('public','duo_events_created_by_idx'),
     ('public','duo_expenses_created_by_idx'),('public','duo_invites_created_by_idx'),
     ('public','duo_invites_pair_id_idx'),('public','duo_memories_created_by_idx'),
     ('public','duo_messages_sender_id_idx'),('public','duo_moods_pair_id_idx'),

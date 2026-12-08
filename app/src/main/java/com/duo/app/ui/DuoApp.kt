@@ -307,6 +307,7 @@ private fun PasswordRecoveryScreen(store: LocalStore, onCompleted: () -> Unit) {
 private fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     Column(
         Modifier.fillMaxSize().padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -361,9 +362,12 @@ private fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
             text = { Text("Будут удалены локальные сообщения, воспоминания, задачи, покупки, события, расходы, настроение, желания, ответы, игровые ответы и сохранённые токены входа. Это действие нельзя отменить.") },
             confirmButton = {
                 TextButton(onClick = {
-                    store.clearAll()
-                    confirmDelete = false
-                    onBack()
+                    scope.launch {
+                        runCatching { DuoOfflineQueue.clear(context) }
+                        store.clearAll()
+                        confirmDelete = false
+                        onBack()
+                    }
                 }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
