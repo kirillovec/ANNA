@@ -844,12 +844,13 @@ private fun DiaryScreen(store: LocalStore) {
                             shape = RoundedCornerShape(16.dp)) {
                             Column(Modifier.fillMaxWidth().padding(14.dp)) {
                                 if (entry.body.isNotBlank()) Text(entry.body)
-                                diaryBitmaps[entry.id]?.let { bitmap ->
+                                val diaryBitmap = diaryBitmaps[entry.id]
+                                if (diaryBitmap != null) {
                                     Spacer(Modifier.height(8.dp))
-                                    Image(bitmap = bitmap, contentDescription = "Фото из дневника",
+                                    Image(bitmap = diaryBitmap, contentDescription = "Фото из дневника",
                                         modifier = Modifier.fillMaxWidth().height(190.dp),
                                         contentScale = ContentScale.Crop)
-                                } ?: if (!entry.photoPath.isNullOrBlank()) {
+                                } else if (!entry.photoPath.isNullOrBlank()) {
                                     Text("📷 Фото сохранено, загрузите дневник повторно для просмотра", color = muted, fontSize = 11.sp)
                                 }
                                 Text("Добавлено: ${entry.createdAt.take(16).replace('T', ' ')}",
