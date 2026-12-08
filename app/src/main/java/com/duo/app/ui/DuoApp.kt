@@ -90,11 +90,16 @@ fun DuoApp(
     LaunchedEffect(oauthCallback) {
         if (oauthCallback != null) {
             val fragment = oauthCallback.fragment.orEmpty()
-            if (fragment.isNotBlank()) {
-                val callbackData = Uri.parse("https://anna.local/?$fragment")
-                val access = callbackData.getQueryParameter("access_token")
-                val refresh = callbackData.getQueryParameter("refresh_token")
-                if (callbackData.getQueryParameter("type") == "recovery") showPasswordRecovery = true
+            val callbackData = Uri.parse("https://anna.local/?$fragment")
+            val access = callbackData.getQueryParameter("access_token")
+                ?: oauthCallback.getQueryParameter("access_token")
+            val refresh = callbackData.getQueryParameter("refresh_token")
+                ?: oauthCallback.getQueryParameter("refresh_token")
+            val callbackType = callbackData.getQueryParameter("type")
+                ?: oauthCallback.getQueryParameter("type")
+            if (callbackType == "recovery") showPasswordRecovery = true
+            if (access != null || refresh != null) {
+                if (!access.isNullOrBlank()) {
                 if (!access.isNullOrBlank()) {
                     store.writeText("supabase_access_token", access)
                     if (!refresh.isNullOrBlank()) store.writeText("supabase_refresh_token", refresh)
