@@ -98,16 +98,13 @@ fun DuoApp(
             val callbackType = callbackData.getQueryParameter("type")
                 ?: oauthCallback.getQueryParameter("type")
             if (callbackType == "recovery") showPasswordRecovery = true
-            if (access != null || refresh != null) {
-                if (!access.isNullOrBlank()) {
-                if (!access.isNullOrBlank()) {
-                    store.writeText("supabase_access_token", access)
-                    if (!refresh.isNullOrBlank()) store.writeText("supabase_refresh_token", refresh)
-                    runCatching { SupabaseClient.getUserId(access) }.getOrNull()?.let {
-                        store.writeText("supabase_user_id", it)
-                    }
-                    authenticated = true
+            if (!access.isNullOrBlank()) {
+                store.writeText("supabase_access_token", access)
+                if (!refresh.isNullOrBlank()) store.writeText("supabase_refresh_token", refresh)
+                runCatching { SupabaseClient.getUserId(access) }.getOrNull()?.let {
+                    store.writeText("supabase_user_id", it)
                 }
+                authenticated = true
             }
             onOAuthCallbackConsumed()
         }
