@@ -76,8 +76,8 @@ interface DuoOutboxDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun enqueue(operation: PendingDuoOperation)
 
-    @Query("SELECT * FROM duo_outbox WHERE isPermanentFailure = 0 ORDER BY createdAtMillis ASC LIMIT 50")
-    suspend fun pending(): List<PendingDuoOperation>
+    @Query("SELECT * FROM duo_outbox WHERE ownerUserId = :ownerUserId AND isPermanentFailure = 0 ORDER BY createdAtMillis ASC LIMIT 50")
+    suspend fun pending(ownerUserId: String): List<PendingDuoOperation>
 
     @Query("UPDATE duo_outbox SET attempts = attempts + 1, lastError = :error, isPermanentFailure = :permanent WHERE operationId = :id")
     suspend fun recordFailure(id: String, error: String, permanent: Boolean)
@@ -330,10 +330,12 @@ class DuoOutboxWorker(
     override suspend fun doWork(): Result {
         val store = LocalStore(applicationContext)
         val dao = DuoOutboxDatabase.get(applicationContext).outbox()
-        val operations = dao.pending()
-        if (operations.isEmpty()) return Result.success()
-
+        // Never inspect or mutate another account's operations. An unauthenticated
+        // startup is a no-op: queued data must survive sign-out and app restarts.
         val currentUserId = store.readText("supabase_user_id")
+        if (currentUserId.isBlank()) return Result.success()
+        val operations = dao.pending(currentUserId)
+        if (operations.isEmpty()) return Result.success()
         val accessToken = try {
             val refreshToken = store.readText("supabase_refresh_token")
             if (refreshToken.isNotBlank()) {
@@ -343,28 +345,27 @@ class DuoOutboxWorker(
             }
             store.readText("supabase_access_token").takeIf { it.isNotBlank() }
         } catch (error: Exception) {
-            val permanent = error is DuoHttpException &&
-                error.statusCode in 400..499 && error.statusCode != 429
+            // Invalid/expired refresh credentials require interactive re-authentication.
+            // Keep the operations retryable instead of permanently discarding user data.
             operations.forEach {
                 dao.recordFailure(
                     it.operationId,
                     error.message ?: "Session refresh failed",
-                    permanent = permanent
+                    permanent = false
                 )
             }
-            return if (permanent) Result.success() else Result.retry()
+            val status = (error as? DuoHttpException)?.statusCode
+            return if (status != null && status in 400..499 && status != 429) Result.success() else Result.retry()
         } ?: run {
-            operations.forEach {
-                dao.recordFailure(it.operationId, "No valid session is available for this queued account", permanent = true)
-            }
+            // Missing credentials are not evidence that the queued operation is invalid.
+            // Leave it untouched; the next successful sign-in schedules another worker.
             return Result.success()
         }
 
         for (operation in operations) {
-            if (operation.ownerUserId != currentUserId || currentUserId.isBlank()) {
-                dao.recordFailure(operation.operationId, "Operation belongs to a different signed-in account", permanent = true)
-                continue
-            }
+            // The account may have changed while refresh was in flight. Never replay
+            // an operation using credentials belonging to a different account.
+            if (store.readText("supabase_user_id") != currentUserId) return Result.success()
             try {
                 when (operation.operationType) {
                     "photo_upload" -> {
@@ -388,13 +389,14 @@ class DuoOutboxWorker(
                 dao.remove(operation.operationId)
             } catch (error: DuoHttpException) {
                 dao.recordFailure(operation.operationId, error.message ?: "HTTP ${error.statusCode}", permanent = error.statusCode != 401 && error.statusCode != 429 && error.statusCode < 500)
-                if (error.statusCode == 401 || error.statusCode == 429 || error.statusCode >= 500) return Result.retry()
+                if (error.statusCode == 401) return Result.success() // Re-authentication required; retain the operation.
+                if (error.statusCode == 429 || error.statusCode >= 500) return Result.retry()
             } catch (error: Exception) {
                 dao.recordFailure(operation.operationId, error.message ?: "Network request failed", permanent = false)
                 return Result.retry()
             }
         }
 
-        return if (dao.pending().isEmpty()) Result.success() else Result.retry()
+        return if (dao.pending(currentUserId).isEmpty()) Result.success() else Result.retry()
     }
 }
