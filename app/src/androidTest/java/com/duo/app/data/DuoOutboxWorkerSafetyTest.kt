@@ -139,6 +139,8 @@ class DuoOutboxWorkerSafetyTest {
         assertFalse(DuoOutboxWorkerPolicy.belongsToCurrentAccount("user-b", "user-a"))
         assertTrue(DuoOutboxWorkerPolicy.requiresInteractiveSignIn(400))
         assertTrue(DuoOutboxWorkerPolicy.requiresInteractiveSignIn(401))
+        assertFalse(DuoOutboxWorkerPolicy.requiresInteractiveSignIn(408))
+        assertFalse(DuoOutboxWorkerPolicy.requiresInteractiveSignIn(425))
         assertFalse(DuoOutboxWorkerPolicy.requiresInteractiveSignIn(429))
         assertFalse(DuoOutboxWorkerPolicy.requiresInteractiveSignIn(503))
         assertFalse(DuoOutboxWorkerPolicy.requiresInteractiveSignIn(null))
