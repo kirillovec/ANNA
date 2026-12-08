@@ -2,6 +2,10 @@ package com.duo.app.ui
 
 import java.io.IOException
 import java.util.UUID
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.ImageBitmap
@@ -48,7 +52,7 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 
 private enum class Tab(val title: String) {
-    HOME("Главная"), CHAT("Чат"), MEMORIES("Наш мир"),
+    HOME("Главная"), CHAT("Чат"), MEMORIES("Дневник"),
     PLANS("Наша жизнь"), CLOSER("Ближе"), GAMES("Игры")
 }
 
@@ -166,7 +170,7 @@ fun DuoApp(
                     shopping = store.read("shopping").size
                 )
                 Tab.CHAT -> ChatScreen(store)
-                Tab.MEMORIES -> MemoriesScreen(store)
+                Tab.MEMORIES -> DiaryScreen(store)
                 Tab.PLANS -> PlansScreen(store)
                 Tab.CLOSER -> CloserScreen(store)
                 Tab.GAMES -> CoupleGamesScreen(store)
@@ -652,8 +656,187 @@ private fun ChatScreen(store: LocalStore) {
     }
 }
 
+
 @Composable
-private fun MemoriesScreen(store: LocalStore) {
+private fun DiaryScreen(store: LocalStore) {
+    var month by remember { mutableStateOf(YearMonth.now()) }
+    var selectedDate by remember { mutableStateOf(LocalDate.now()) }
+    var entries by remember { mutableStateOf<List<DuoDiaryEntry>>(emptyList()) }
+    var note by remember { mutableStateOf("") }
+    var selectedPhoto by remember { mutableStateOf<Uri?>(null) }
+    var status by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    val pairId = store.readText("supabase_pair_id")
+    val userId = store.readText("supabase_user_id")
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri -> selectedPhoto = uri }
+
+    suspend fun activeToken(): String {
+        val refresh = store.readText("supabase_refresh_token")
+        if (refresh.isNotBlank()) {
+            val session = SupabaseClient.refreshSession(refresh)
+            session.accessToken?.let { store.writeText("supabase_access_token", it) }
+            session.refreshToken?.let { store.writeText("supabase_refresh_token", it) }
+            return session.accessToken ?: store.readText("supabase_access_token")
+        }
+        return store.readText("supabase_access_token")
+    }
+
+    suspend fun refreshDiary() {
+        if (pairId.isBlank()) return
+        entries = SupabaseClient.loadDiaryEntries(pairId, activeToken())
+    }
+
+    LaunchedEffect(pairId) {
+        if (pairId.isNotBlank()) runCatching { refreshDiary() }
+            .onFailure { status = it.message ?: "Не удалось загрузить дневник." }
+    }
+
+    val daysWithEntries = remember(entries) { entries.map { it.entryDate }.toSet() }
+    val firstDayOffset = month.atDay(1).dayOfWeek.value - 1
+    val cells = List(firstDayOffset) { null } + (1..month.lengthOfMonth()).map { month.atDay(it) }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Дневник для двоих", fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text("Ваши дни, слова и фотографии", color = muted, fontSize = 12.sp)
+            }
+            IconButton(onClick = {
+                scope.launch {
+                    loading = true
+                    runCatching { refreshDiary() }.onFailure { status = it.message ?: "Ошибка обновления." }
+                    loading = false
+                }
+            }, enabled = pairId.isNotBlank() && !loading) {
+                Icon(Icons.Rounded.Refresh, contentDescription = "Обновить дневник")
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth()) {
+            IconButton(onClick = { month = month.minusMonths(1) }) { Icon(Icons.Rounded.ChevronLeft, contentDescription = "Предыдущий месяц") }
+            Text(month.format(DateTimeFormatter.ofPattern("LLLL yyyy", Locale("ru")).withLocale(Locale("ru")))
+                .replaceFirstChar { it.uppercase(Locale("ru")) }, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+            IconButton(onClick = { month = month.plusMonths(1) }) { Icon(Icons.Rounded.ChevronRight, contentDescription = "Следующий месяц") }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс").forEach {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Text(it, color = muted, fontSize = 11.sp)
+                }
+            }
+        }
+        cells.chunked(7).forEach { week ->
+            Row(Modifier.fillMaxWidth()) {
+                week.forEach { day ->
+                    Box(Modifier.weight(1f).height(42.dp), contentAlignment = Alignment.Center) {
+                        if (day == null) Spacer(Modifier.size(34.dp)) else {
+                            val isSelected = day == selectedDate
+                            val hasEntry = day.toString() in daysWithEntries
+                            Surface(
+                                onClick = { selectedDate = day },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isSelected) MaterialTheme.colorScheme.primary
+                                    else if (hasEntry) Color(0xFFFFE7E1) else Color.Transparent
+                            ) {
+                                Column(Modifier.size(34.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center) {
+                                    Text(day.dayOfMonth.toString(), fontSize = 13.sp,
+                                        color = if (isSelected) Color.White else MaterialTheme.colorScheme.onBackground)
+                                    if (hasEntry && !isSelected) Box(Modifier.size(3.dp).background(Color(0xFFCE7890), RoundedCornerShape(50)))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(selectedDate.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))
+            .withLocale(Locale("ru"))).replaceFirstChar { it.uppercase(Locale("ru")) },
+            fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        if (pairId.isBlank()) {
+            Text("Чтобы вести общий дневник, сначала подключите второго участника в разделе «Главная» → «Пригласить».",
+                color = muted, fontSize = 12.sp)
+        } else {
+            OutlinedTextField(
+                value = note, onValueChange = { note = it.take(10000) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 105.dp),
+                label = { Text("Что хочется сохранить об этом дне?") },
+                placeholder = { Text("Наш день, мысли, планы, маленькие радости…") },
+                shape = RoundedCornerShape(16.dp)
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(onClick = {
+                    photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }, enabled = !loading, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (selectedPhoto == null) "Добавить фото" else "Фото выбрано")
+                }
+                Button(onClick = {
+                    scope.launch {
+                        loading = true
+                        try {
+                            if (note.isBlank() && selectedPhoto == null) throw IOException("Добавьте текст или фотографию.")
+                            val token = activeToken()
+                            var photoPath: String? = null
+                            selectedPhoto?.let { uri ->
+                                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                                    ?: throw IOException("Не удалось прочитать фотографию.")
+                                if (bytes.size > 20 * 1024 * 1024) throw IOException("Фотография больше 20 МБ.")
+                                val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                                val ext = when (mime) { "image/png" -> "png"; "image/webp" -> "webp"; else -> "jpg" }
+                                photoPath = SupabaseClient.uploadMemoryPhoto(pairId, userId,
+                                    "diary-${UUID.randomUUID()}.$ext", mime, bytes, token)
+                            }
+                            val created = SupabaseClient.createDiaryEntry(pairId, userId,
+                                selectedDate.toString(), note.trim(), photoPath, token)
+                            entries = (entries + created).sortedBy { it.entryDate }
+                            note = ""
+                            selectedPhoto = null
+                            status = "Запись за этот день сохранена для вас двоих."
+                        } catch (error: Exception) {
+                            status = error.message ?: "Не удалось сохранить запись."
+                        } finally { loading = false }
+                    }
+                }, enabled = !loading && (note.isNotBlank() || selectedPhoto != null),
+                    modifier = Modifier.weight(1f)) {
+                    Text(if (loading) "Сохраняю…" else "Сохранить день")
+                }
+            }
+            selectedPhoto?.let { Text("Выбрано фото: ${it.lastPathSegment ?: "из галереи"}", color = muted, fontSize = 11.sp) }
+            val dayEntries = entries.filter { it.entryDate == selectedDate.toString() }
+            if (dayEntries.isEmpty()) {
+                Text("За эту дату записей пока нет. Сохраните первый момент.", color = muted, fontSize = 12.sp)
+            } else {
+                LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    itemsIndexed(dayEntries) { _, entry ->
+                        Card(colors = CardDefaults.cardColors(containerColor = panel),
+                            shape = RoundedCornerShape(16.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                                if (entry.body.isNotBlank()) Text(entry.body)
+                                if (!entry.photoPath.isNullOrBlank()) {
+                                    Text("📷 Фотография сохранена в закрытом хранилище пары", color = muted, fontSize = 11.sp)
+                                }
+                                Text("Добавлено: ${entry.createdAt.take(16).replace('T', ' ')}",
+                                    color = muted, fontSize = 10.sp)
+                            }
+                        }
+                    }
+                }
+            }
+            if (status.isNotBlank()) Text(status, color = muted, fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+private fun MemoriesScreenLegacy(store: LocalStore) {
     var localItems by remember { mutableStateOf(store.read("memories")) }
     var remoteItems by remember { mutableStateOf<List<DuoMemory>>(emptyList()) }
     var photoBitmaps by remember { mutableStateOf<Map<String, ImageBitmap>>(emptyMap()) }
