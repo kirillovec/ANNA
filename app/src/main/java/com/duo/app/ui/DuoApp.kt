@@ -148,7 +148,6 @@ fun DuoApp(
             NavigationBar(
                 containerColor = Color(0xFFFFFDFC),
                 contentColor = Color(0xFF49383E),
-                indicatorColor = Color(0xFFFFD8D1),
                 tonalElevation = 8.dp
             ) {
                 val icons = listOf(Icons.Rounded.Home, Icons.Rounded.ChatBubble,
