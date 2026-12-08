@@ -335,33 +335,49 @@ internal object DuoOutboxWorkerPolicy {
         statusCode != null && statusCode in 400..499 && statusCode != 429
 }
 
-class DuoOutboxWorker(
-    appContext: Context,
-    params: WorkerParameters
-) : CoroutineWorker(appContext, params) {
-    override suspend fun doWork(): Result {
-        val store = LocalStore(applicationContext)
-        val dao = DuoOutboxDatabase.get(applicationContext).outbox()
-        // Never inspect or mutate another account's operations. An unauthenticated
-        // startup is a no-op: queued data must survive sign-out and app restarts.
-        val currentUserId = store.readText("supabase_user_id")
-        if (!DuoOutboxWorkerPolicy.hasSignedInAccount(currentUserId)) return Result.success()
+internal interface DuoOutboxWorkerEnvironment {
+    fun currentUserId(): String
+    fun refreshToken(): String
+    fun accessToken(): String
+    fun persistSession(session: DuoAuthSession)
+    suspend fun refreshSession(refreshToken: String): DuoAuthSession
+    suspend fun replay(operation: PendingDuoOperation, accessToken: String)
+}
+
+internal enum class DuoOutboxWorkerOutcome { SUCCESS, RETRY }
+
+/**
+ * The replay coordinator is deliberately independent from Android/WorkManager so
+ * its account isolation and retry behavior can be exercised with a real Room DAO
+ * and deterministic fake network/session providers.
+ */
+internal class DuoOutboxSyncEngine(
+    private val dao: DuoOutboxDao,
+    private val environment: DuoOutboxWorkerEnvironment
+) {
+    suspend fun run(): DuoOutboxWorkerOutcome {
+        val currentUserId = environment.currentUserId()
+        if (!DuoOutboxWorkerPolicy.hasSignedInAccount(currentUserId)) {
+            return DuoOutboxWorkerOutcome.SUCCESS
+        }
+
         val operations = dao.pending(currentUserId)
-        if (operations.isEmpty()) return Result.success()
+        if (operations.isEmpty()) return DuoOutboxWorkerOutcome.SUCCESS
+
         val accessToken = try {
-            val refreshToken = store.readText("supabase_refresh_token")
+            val refreshToken = environment.refreshToken()
             if (refreshToken.isNotBlank()) {
-                val session = SupabaseClient.refreshSession(refreshToken)
-                // A concurrent sign-out/account switch may happen while refresh is in flight.
-                if (store.readText("supabase_user_id") != currentUserId) return Result.success()
-                if (!session.userId.isNullOrBlank() && session.userId != currentUserId) return Result.success()
-                session.accessToken?.let { store.writeText("supabase_access_token", it) }
-                session.refreshToken?.let { store.writeText("supabase_refresh_token", it) }
+                val session = environment.refreshSession(refreshToken)
+                // Never use credentials returned for a different account, and
+                // re-check after refresh because sign-out/switch can race this call.
+                if (environment.currentUserId() != currentUserId) return DuoOutboxWorkerOutcome.SUCCESS
+                if (!session.userId.isNullOrBlank() && session.userId != currentUserId) {
+                    return DuoOutboxWorkerOutcome.SUCCESS
+                }
+                environment.persistSession(session)
             }
-            store.readText("supabase_access_token").takeIf { it.isNotBlank() }
+            environment.accessToken().takeIf { it.isNotBlank() }
         } catch (error: Exception) {
-            // Invalid/expired refresh credentials require interactive re-authentication.
-            // Keep the operations retryable instead of permanently discarding user data.
             operations.forEach {
                 dao.recordFailure(
                     it.operationId,
@@ -370,18 +386,70 @@ class DuoOutboxWorker(
                 )
             }
             val status = (error as? DuoHttpException)?.statusCode
-            return if (DuoOutboxWorkerPolicy.requiresInteractiveSignIn(status)) Result.success() else Result.retry()
-        } ?: run {
-            // Missing credentials are not evidence that the queued operation is invalid.
-            // Leave it untouched; the next successful sign-in schedules another worker.
-            return Result.success()
-        }
+            return if (DuoOutboxWorkerPolicy.requiresInteractiveSignIn(status)) {
+                DuoOutboxWorkerOutcome.SUCCESS
+            } else {
+                DuoOutboxWorkerOutcome.RETRY
+            }
+        } ?: return DuoOutboxWorkerOutcome.SUCCESS
 
         for (operation in operations) {
-            // The account may have changed while refresh was in flight. Never replay
-            // an operation using credentials belonging to a different account.
-            if (!DuoOutboxWorkerPolicy.belongsToCurrentAccount(store.readText("supabase_user_id"), operation.ownerUserId)) return Result.success()
+            if (!DuoOutboxWorkerPolicy.belongsToCurrentAccount(
+                    environment.currentUserId(), operation.ownerUserId
+                )
+            ) return DuoOutboxWorkerOutcome.SUCCESS
+
             try {
+                environment.replay(operation, accessToken)
+                dao.remove(operation.operationId)
+            } catch (error: DuoHttpException) {
+                val permanent = error.statusCode != 401 &&
+                    error.statusCode != 429 && error.statusCode < 500
+                dao.recordFailure(
+                    operation.operationId,
+                    error.message ?: "HTTP ${error.statusCode}",
+                    permanent = permanent
+                )
+                if (error.statusCode == 401) return DuoOutboxWorkerOutcome.SUCCESS
+                if (error.statusCode == 429 || error.statusCode >= 500) {
+                    return DuoOutboxWorkerOutcome.RETRY
+                }
+            } catch (error: Exception) {
+                dao.recordFailure(
+                    operation.operationId,
+                    error.message ?: "Network request failed",
+                    permanent = false
+                )
+                return DuoOutboxWorkerOutcome.RETRY
+            }
+        }
+
+        return if (dao.pending(currentUserId).isEmpty()) {
+            DuoOutboxWorkerOutcome.SUCCESS
+        } else {
+            DuoOutboxWorkerOutcome.RETRY
+        }
+    }
+}
+
+class DuoOutboxWorker(
+    appContext: Context,
+    params: WorkerParameters
+) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result {
+        val store = LocalStore(applicationContext)
+        val dao = DuoOutboxDatabase.get(applicationContext).outbox()
+        val environment = object : DuoOutboxWorkerEnvironment {
+            override fun currentUserId() = store.readText("supabase_user_id")
+            override fun refreshToken() = store.readText("supabase_refresh_token")
+            override fun accessToken() = store.readText("supabase_access_token")
+            override fun persistSession(session: DuoAuthSession) {
+                session.accessToken?.let { store.writeText("supabase_access_token", it) }
+                session.refreshToken?.let { store.writeText("supabase_refresh_token", it) }
+            }
+            override suspend fun refreshSession(refreshToken: String) =
+                SupabaseClient.refreshSession(refreshToken)
+            override suspend fun replay(operation: PendingDuoOperation, accessToken: String) {
                 when (operation.operationType) {
                     "photo_upload" -> {
                         val bytes = operation.payloadBytes
@@ -401,17 +469,11 @@ class DuoOutboxWorker(
                         accessToken
                     )
                 }
-                dao.remove(operation.operationId)
-            } catch (error: DuoHttpException) {
-                dao.recordFailure(operation.operationId, error.message ?: "HTTP ${error.statusCode}", permanent = error.statusCode != 401 && error.statusCode != 429 && error.statusCode < 500)
-                if (error.statusCode == 401) return Result.success() // Re-authentication required; retain the operation.
-                if (error.statusCode == 429 || error.statusCode >= 500) return Result.retry()
-            } catch (error: Exception) {
-                dao.recordFailure(operation.operationId, error.message ?: "Network request failed", permanent = false)
-                return Result.retry()
             }
         }
-
-        return if (dao.pending(currentUserId).isEmpty()) Result.success() else Result.retry()
+        return when (DuoOutboxSyncEngine(dao, environment).run()) {
+            DuoOutboxWorkerOutcome.SUCCESS -> Result.success()
+            DuoOutboxWorkerOutcome.RETRY -> Result.retry()
+        }
     }
 }
