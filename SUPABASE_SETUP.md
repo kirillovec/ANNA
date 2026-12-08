@@ -2,6 +2,9 @@
 
 Эта инструкция подготавливает облачный backend приложения «Анна». SQL-схема хранится в репозитории; сам проект Supabase должен быть создан владельцем аккаунта и подключён к сборке. Не вставляйте секреты в чат.
 
+## Текущий статус проверки
+Последний GitHub Actions smoke test подтвердил, что `SUPABASE_URL` и `SUPABASE_PUBLISHABLE_KEY` заданы, Supabase Auth endpoint отвечает, а REST/RPC проверки не получили ошибок о пропавших таблице пары или RPC приглашений. Это не заменяет полную проверку RLS и Storage. После настройки обязательно выполните `supabase/verification/verify_backend.sql` в SQL Editor и проверьте пару на двух отдельных аккаунтах.
+
 ## 1. Создать бесплатный проект
 1. Откройте https://supabase.com/dashboard и создайте проект.
 2. Сохраните пароль БД в своём менеджере паролей.
@@ -23,7 +26,7 @@
 
 1. В GitHub откройте репозиторий `kirillovec/ANNA`.
 2. Перейдите в Settings → Secrets and variables → Actions.
-3. Создайте repository secrets:
+3. Проверьте наличие repository secrets (если отсутствуют — создайте):
    - `SUPABASE_URL` — Project URL из Supabase.
    - `SUPABASE_PUBLISHABLE_KEY` — publishable key (или legacy anon key).
 4. Запустите Actions → Android CI → Run workflow либо отправьте новый commit. Новый APK будет собран с этими параметрами.
