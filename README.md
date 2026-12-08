@@ -4,7 +4,7 @@ A private, Android-first shared space for two people. Built with Kotlin and Jetp
 
 ## Included in this repository
 
-- Five-section app shell: Home, Chat, Memories, Shared Life, and Closer.
+- Six-section app shell: Home, Chat, Memories, Shared Life, Closer, and Couple Games.
 - Encrypted local-first storage for chat fallback, memories, tasks, shopping, mood and wishes.
 - Supabase email/password, Google OAuth and phone SMS OTP authentication, one-time pair invitations with a QR code, and initial REST sync for chat, memories, tasks, shopping, mood and wishes when the backend is configured.
 - Encrypted local storage using AndroidX Security Crypto / Android Keystore, including migration from the earlier plaintext local store.
@@ -14,7 +14,7 @@ A private, Android-first shared space for two people. Built with Kotlin and Jetp
 
 ## Current limitations
 
-Version 0.7.0 is a local-first MVP, not a finished production app. Local records and auth tokens are encrypted on-device. Supabase email/password, Google OAuth and phone SMS OTP authentication, pair invitations with QR display, and basic shared operations for chat, memories, tasks, shopping, mood, wishes, calendar events and expenses are wired in the Android client. They require a provisioned Supabase project, applied migrations, and the two public client settings as GitHub Actions secrets. Chat and list refresh is manual; realtime subscriptions and automatic offline retry are not implemented. Photo selection and private Supabase Storage upload/download are implemented in the client but require a configured backend. Relationship games, realtime subscriptions, automatic offline retry, and push notifications remain unimplemented.
+Version 0.8.0 is a local-first MVP, not a finished production app. Local records and auth tokens are encrypted on-device. Supabase email/password, Google OAuth and phone SMS OTP authentication, pair invitations with QR display, and basic shared operations for chat, memories, tasks, shopping, mood, wishes, calendar events and expenses are wired in the Android client. They require a provisioned Supabase project, applied migrations, and the two public client settings as GitHub Actions secrets. Chat and list refresh is manual; realtime subscriptions and automatic offline retry are not implemented. Photo selection and private Supabase Storage upload/download are implemented in the client but require a configured backend. Couple question games cover relationship check-ins, trust, secrets, flirting, dreams, and a voluntary adults-only intimacy deck. The adult deck requires an in-app confirmation that both participants are 18+; any question can be skipped. Game answers are stored locally. Chat supports private photo/video uploads up to 20 MiB when Supabase Storage is configured; signed viewing links expire after 10 minutes. Realtime subscriptions, automatic offline retry, and push notifications remain unimplemented.
 
 ## Build
 
@@ -55,3 +55,12 @@ A separate `Android Release` workflow builds a signed APK and AAB when manually 
 - `ANDROID_KEY_PASSWORD` — key password.
 
 Keep the keystore and passwords in a secure password manager and a protected backup. Do not commit the keystore or place it in a public artifact. The release workflow fails early with a clear missing-secret message if signing configuration is incomplete. The app can still be built and tested as a debug APK without release-signing secrets.
+
+
+## 8. Couple games and private chat media (v0.8.0)
+- The Games tab contains question decks for getting to know each other, relationship check-ins, trust and secrets, flirting, intimacy, and shared plans.
+- The intimacy deck is hidden behind an in-app confirmation that both participants are adults. Prompts are optional; either person may skip or stop.
+- Game answers are currently stored on the device and included in the local export.
+- Chat photo and video attachments use the private `duo-private` Supabase Storage bucket. Each file is limited to 20 MiB. The recipient opens an expiring signed link (10 minutes).
+- Apply migration `0009_private_chat_video_media.sql` after the previous migrations to allow video MIME types in the existing private bucket.
+- The Supabase project must have the bucket and pair-member Storage policies from migration 0001 applied. Media uploads cannot work in local-only mode.
