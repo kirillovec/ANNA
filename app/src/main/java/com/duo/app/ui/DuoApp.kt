@@ -11,6 +11,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import android.net.Uri
 import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -374,6 +375,15 @@ private fun ChatScreen(store: LocalStore) {
                     if (pairId.isBlank() || userId.isBlank()) throw IOException("Сначала подключите второго участника.")
                     val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
                     if (!mime.startsWith("image/") && !mime.startsWith("video/")) throw IOException("Можно отправлять только фото и видео.")
+                    if (mime.startsWith("video/")) {
+                        val durationMs = MediaMetadataRetriever().let { retriever ->
+                            try {
+                                retriever.setDataSource(context, uri)
+                                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                            } finally { retriever.release() }
+                        }
+                        if (durationMs <= 0L || durationMs > 60_000L) throw IOException("Можно отправлять видео длительностью до 60 секунд.")
+                    }
                     val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                         ?: throw IOException("Не удалось прочитать выбранный файл.")
                     if (bytes.size > 20 * 1024 * 1024) throw IOException("Файл больше 20 МБ. Выберите более короткое видео.")
