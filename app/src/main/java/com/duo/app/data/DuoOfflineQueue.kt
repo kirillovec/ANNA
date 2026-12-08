@@ -332,7 +332,7 @@ internal object DuoOutboxWorkerPolicy {
         hasSignedInAccount(currentUserId) && currentUserId == operationOwnerId
 
     fun requiresInteractiveSignIn(statusCode: Int?): Boolean =
-        statusCode != null && statusCode in 400..499 && statusCode != 429
+        statusCode != null && statusCode in 400..499 && statusCode !in setOf(408, 425, 429)
 }
 
 internal interface DuoOutboxWorkerEnvironment {
