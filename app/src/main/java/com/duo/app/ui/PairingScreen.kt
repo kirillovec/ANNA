@@ -2,6 +2,7 @@ package com.duo.app.ui
 
 import android.graphics.Bitmap
 import android.content.Intent
+import android.net.Uri
 import android.graphics.Color
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
@@ -89,6 +90,20 @@ internal fun PairingScreen(store: LocalStore, onBack: () -> Unit, onSignedOut: (
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    OutlinedButton(
+                        onClick = {
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://supabase.com/dashboard"))) }
+                                .onFailure { status = "Не удалось открыть Supabase Dashboard." }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Открыть Supabase Dashboard") }
+                    TextButton(
+                        onClick = {
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/kirillovec/ANNA/blob/main/SUPABASE_SETUP.md"))) }
+                                .onFailure { status = "Не удалось открыть инструкцию." }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Открыть инструкцию по настройке") }
                 }
             }
         } else if (!signedIn) {
