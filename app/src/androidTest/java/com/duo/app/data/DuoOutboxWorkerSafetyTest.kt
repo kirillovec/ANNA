@@ -19,58 +19,120 @@ class DuoOutboxWorkerSafetyTest {
         get() = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Test
-    fun queuedOperationsRemainScopedToTheirOriginalAccount() = runBlocking {
-        val dbName = "duo-outbox-owner-safety-test.db"
-        context.deleteDatabase(dbName)
-        SQLiteDatabase.loadLibs(context)
-        val db = Room.databaseBuilder(context, DuoOutboxDatabase::class.java, dbName)
-            .openHelperFactory(SupportFactory(SQLiteDatabase.getBytes("owner-safety-test".toCharArray())))
-            .addMigrations(DuoOutboxDatabase.MIGRATION_1_2, DuoOutboxDatabase.MIGRATION_2_3)
-            .build()
-        try {
-            val dao = db.outbox()
-            dao.enqueue(operation("user-a", "operation-a"))
-            dao.enqueue(operation("user-b", "operation-b"))
+    fun signedOutWorkerLeavesQueuedOperationsUntouched() = runBlocking {
+        withDatabase("duo-outbox-signed-out-test.db") { dao ->
+            dao.enqueue(operation("user-a", "pending-a"))
+            val environment = FakeEnvironment(userId = "")
+            val outcome = DuoOutboxSyncEngine(dao, environment).run()
 
-            assertEquals(listOf("operation-a"), dao.pending("user-a").map { it.operationId })
-            assertEquals(listOf("operation-b"), dao.pending("user-b").map { it.operationId })
-
-            // Switching to another account must not mark, delete, or replay user A's work.
-            assertEquals(listOf("operation-b"), dao.pending("user-b").map { it.operationId })
-            assertEquals(listOf("operation-a"), dao.pending("user-a").map { it.operationId })
-        } finally {
-            db.close()
-            context.deleteDatabase(dbName)
+            assertEquals(DuoOutboxWorkerOutcome.SUCCESS, outcome)
+            assertEquals(listOf("pending-a"), dao.pending("user-a").map { it.operationId })
+            assertTrue(environment.replayed.isEmpty())
         }
     }
 
     @Test
-    fun expiredSessionLeavesOperationsRetryableForNextSignIn() = runBlocking {
-        val dbName = "duo-outbox-expired-session-test.db"
-        context.deleteDatabase(dbName)
-        SQLiteDatabase.loadLibs(context)
-        val db = Room.databaseBuilder(context, DuoOutboxDatabase::class.java, dbName)
-            .openHelperFactory(SupportFactory(SQLiteDatabase.getBytes("expired-session-test".toCharArray())))
-            .addMigrations(DuoOutboxDatabase.MIGRATION_1_2, DuoOutboxDatabase.MIGRATION_2_3)
-            .build()
-        try {
-            val dao = db.outbox()
+    fun accountSwitchReplaysOnlyTheNewAccountsOperations() = runBlocking {
+        withDatabase("duo-outbox-account-switch-test.db") { dao ->
+            dao.enqueue(operation("user-a", "pending-a"))
+            dao.enqueue(operation("user-b", "pending-b"))
+            val environment = FakeEnvironment(userId = "user-b")
+            val outcome = DuoOutboxSyncEngine(dao, environment).run()
+
+            assertEquals(DuoOutboxWorkerOutcome.SUCCESS, outcome)
+            assertEquals(listOf("pending-b"), environment.replayed)
+            assertEquals(listOf("pending-a"), dao.pending("user-a").map { it.operationId })
+            assertTrue(dao.pending("user-b").isEmpty())
+        }
+    }
+
+    @Test
+    fun expiredRefreshTokenRetainsQueueAndNextSignInCanReplayIt() = runBlocking {
+        withDatabase("duo-outbox-expired-session-test.db") { dao ->
             dao.enqueue(operation("user-a", "pending-after-expiry"))
-            dao.recordFailure("pending-after-expiry", "Refresh token expired", permanent = false)
+            val environment = FakeEnvironment(
+                userId = "user-a",
+                refreshTokenValue = "expired-refresh",
+                refreshFailure = DuoHttpException(400, "Refresh token expired")
+            )
 
-            val pending = dao.pending("user-a")
-            assertEquals(1, pending.size)
-            assertEquals("pending-after-expiry", pending.single().operationId)
-            assertEquals(1, pending.single().attempts)
-            assertFalse(pending.single().isPermanentFailure)
-        } finally {
-            db.close()
-            context.deleteDatabase(dbName)
+            val firstOutcome = DuoOutboxSyncEngine(dao, environment).run()
+            val retained = dao.pending("user-a").single()
+            assertEquals(DuoOutboxWorkerOutcome.SUCCESS, firstOutcome)
+            assertEquals("pending-after-expiry", retained.operationId)
+            assertEquals(1, retained.attempts)
+            assertFalse(retained.isPermanentFailure)
+            assertTrue(environment.replayed.isEmpty())
+
+            environment.refreshFailure = null
+            val secondOutcome = DuoOutboxSyncEngine(dao, environment).run()
+            assertEquals(DuoOutboxWorkerOutcome.SUCCESS, secondOutcome)
+            assertTrue(dao.pending("user-a").isEmpty())
+            assertEquals(listOf("pending-after-expiry"), environment.replayed)
         }
     }
 
     @Test
-    fun workerPolicyWaitsForTheOwningAccountAndReauthentication() {
+    fun temporaryNetworkFailureReturnsRetryAndDoesNotDiscardOperation() = runBlocking {
+        withDatabase("duo-outbox-network-retry-test.db") { dao ->
+            dao.enqueue(operation("user-a", "retry-me"))
+            val environment = FakeEnvironment(
+                userId = "user-a",
+                replayFailure = java.io.IOException("Network unavailable")
+            )
+
+            val outcome = DuoOutboxSyncEngine(dao, environment).run()
+            val retained = dao.pending("user-a").single()
+            assertEquals(DuoOutboxWorkerOutcome.RETRY, outcome)
+            assertEquals(1, retained.attempts)
+            assertFalse(retained.isPermanentFailure)
+
+            environment.replayFailure = null
+            assertEquals(DuoOutboxWorkerOutcome.SUCCESS, DuoOutboxSyncEngine(dao, environment).run())
+            assertTrue(dao.pending("user-a").isEmpty())
+        }
+    }
+
+    @Test
+    fun unauthorizedReplayWaitsForReauthenticationWithoutDeletingOperation() = runBlocking {
+        withDatabase("duo-outbox-unauthorized-test.db") { dao ->
+            dao.enqueue(operation("user-a", "needs-auth"))
+            val environment = FakeEnvironment(
+                userId = "user-a",
+                replayFailure = DuoHttpException(401, "Session expired")
+            )
+
+            val outcome = DuoOutboxSyncEngine(dao, environment).run()
+            val retained = dao.pending("user-a").single()
+            assertEquals(DuoOutboxWorkerOutcome.SUCCESS, outcome)
+            assertEquals(1, retained.attempts)
+            assertFalse(retained.isPermanentFailure)
+
+            environment.replayFailure = null
+            assertEquals(DuoOutboxWorkerOutcome.SUCCESS, DuoOutboxSyncEngine(dao, environment).run())
+            assertTrue(dao.pending("user-a").isEmpty())
+        }
+    }
+
+    @Test
+    fun refreshForAnotherAccountNeverReplaysOrMutatesTheQueue() = runBlocking {
+        withDatabase("duo-outbox-refresh-owner-test.db") { dao ->
+            dao.enqueue(operation("user-a", "owned-by-a"))
+            val environment = FakeEnvironment(
+                userId = "user-a",
+                refreshTokenValue = "refresh",
+                sessionUserId = "user-b"
+            )
+
+            val outcome = DuoOutboxSyncEngine(dao, environment).run()
+            assertEquals(DuoOutboxWorkerOutcome.SUCCESS, outcome)
+            assertTrue(environment.replayed.isEmpty())
+            assertEquals(0, dao.pending("user-a").single().attempts)
+        }
+    }
+
+    @Test
+    fun workerPolicyRecognizesAccountAndAuthenticationBoundaries() {
         assertFalse(DuoOutboxWorkerPolicy.hasSignedInAccount(""))
         assertTrue(DuoOutboxWorkerPolicy.hasSignedInAccount("user-a"))
         assertTrue(DuoOutboxWorkerPolicy.belongsToCurrentAccount("user-a", "user-a"))
@@ -82,6 +144,21 @@ class DuoOutboxWorkerSafetyTest {
         assertFalse(DuoOutboxWorkerPolicy.requiresInteractiveSignIn(null))
     }
 
+    private suspend fun withDatabase(name: String, block: suspend (DuoOutboxDao) -> Unit) {
+        context.deleteDatabase(name)
+        SQLiteDatabase.loadLibs(context)
+        val db = Room.databaseBuilder(context, DuoOutboxDatabase::class.java, name)
+            .openHelperFactory(SupportFactory(SQLiteDatabase.getBytes("worker-safety-test".toCharArray())))
+            .addMigrations(DuoOutboxDatabase.MIGRATION_1_2, DuoOutboxDatabase.MIGRATION_2_3)
+            .build()
+        try {
+            block(db.outbox())
+        } finally {
+            db.close()
+            context.deleteDatabase(name)
+        }
+    }
+
     private fun operation(owner: String, id: String) = PendingDuoOperation(
         operationId = id,
         ownerUserId = owner,
@@ -90,4 +167,35 @@ class DuoOutboxWorkerSafetyTest {
         preferHeader = "return=minimal",
         createdAtMillis = id.hashCode().toLong()
     )
+
+    private class FakeEnvironment(
+        private var userId: String,
+        private var refreshTokenValue: String = "",
+        private var accessTokenValue: String = "test-access-token",
+        var refreshFailure: Exception? = null,
+        var replayFailure: Exception? = null,
+        private var sessionUserId: String? = userId
+    ) : DuoOutboxWorkerEnvironment {
+        val replayed = mutableListOf<String>()
+
+        override fun currentUserId() = userId
+        override fun refreshToken() = refreshTokenValue
+        override fun accessToken() = accessTokenValue
+
+        override fun persistSession(session: DuoAuthSession) {
+            session.accessToken?.let { accessTokenValue = it }
+            session.refreshToken?.let { refreshTokenValue = it }
+            session.userId?.let { sessionUserId = it }
+        }
+
+        override suspend fun refreshSession(refreshToken: String): DuoAuthSession {
+            refreshFailure?.let { throw it }
+            return DuoAuthSession("refreshed-access-token", "rotated-refresh-token", sessionUserId)
+        }
+
+        override suspend fun replay(operation: PendingDuoOperation, accessToken: String) {
+            replayed += operation.operationId
+            replayFailure?.let { throw it }
+        }
+    }
 }
