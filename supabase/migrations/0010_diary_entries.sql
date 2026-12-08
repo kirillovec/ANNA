@@ -25,4 +25,6 @@ create policy "pair members update diary" on public.duo_diary_entries
 create policy "pair members delete diary" on public.duo_diary_entries
   for delete to authenticated using (public.duo_is_member(pair_id));
 
-grant select, insert, update, delete on public.duo_diary_entries to authenticated;
+revoke update on public.duo_diary_entries from authenticated;
+grant select, insert, delete on public.duo_diary_entries to authenticated;
+grant update (entry_date, body, photo_path) on public.duo_diary_entries to authenticated;
