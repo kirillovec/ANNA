@@ -12,7 +12,7 @@
 
 ## 2. Применить схему
 1. Откройте SQL Editor → New query.
-2. Примените все SQL-файлы из `supabase/migrations/` строго по порядку номеров: `0001` … `0009`. Каждый файл выполняйте целиком и переходите к следующему только после успешного результата.
+2. Примените все SQL-файлы из `supabase/migrations/` строго по порядку номеров: `0001` … `0010`. Каждый файл выполняйте целиком и переходите к следующему только после успешного результата.
 3. `0007` задаёт SQL-привилегии роли `authenticated` и RPC-функции отметок выполнения. `0008` исправляет права на совместное редактирование задач, событий, покупок и желаний: оба участника могут менять общие поля, но не могут подменять автора или пару.
 4. После миграций выполните `supabase/verification/verify_backend.sql` в SQL Editor. Скрипт проверяет наличие таблиц, включённый RLS, права на RPC и приватность Storage bucket; он не создаёт и не изменяет пользовательские данные.
 5. В Authentication → Providers включите Email.
@@ -99,3 +99,7 @@ Migration `0009_private_chat_video_media.sql` extends the existing private `duo-
 - The invite screen can share a deep link: `anna://pair/invite?code=XXXXXXXXXX`. Android opens the app and pre-fills the one-time invitation code. The QR code encodes the same link. The recipient must have the app installed; otherwise, use the displayed 10-character code manually.
 - The Chat screen detects HTTP/HTTPS links in messages and offers an explicit "Открыть ссылку" action. Android opens the URL using an installed browser or compatible app.
 - The Games screen includes a "Чем заняться" mode with home, outdoor, romantic, teamwork, and seven-day challenge ideas. A selected idea can be added to the shared wishes list when Supabase is configured, or saved locally otherwise.
+
+
+## 10. Shared diary (v0.10)
+Migration `0010_diary_entries.sql` creates a date-based shared diary. Both members of the same pair can read, add, update and delete entries; each entry has a date, text body and optional photo path in the existing private `duo-private` Storage bucket. The Android diary opens on today's date, lets users browse months, marks dates with entries and uploads one photo per new entry (20 MiB Storage limit). Apply migration 0010 before using the shared diary. Existing migrations are not applied automatically by the app.
