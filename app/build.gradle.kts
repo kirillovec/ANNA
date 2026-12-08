@@ -11,8 +11,8 @@ android {
         applicationId = "com.duo.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.7.0"
+        versionCode = 10
+        versionName = "0.10.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         val supabaseUrl = providers.gradleProperty("SUPABASE_URL").orNull.orEmpty()
         val supabaseKey = providers.gradleProperty("SUPABASE_PUBLISHABLE_KEY").orNull.orEmpty()
