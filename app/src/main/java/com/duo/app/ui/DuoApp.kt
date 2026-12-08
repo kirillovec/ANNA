@@ -48,7 +48,7 @@ import androidx.security.crypto.MasterKey
 
 private enum class Tab(val title: String) {
     HOME("Главная"), CHAT("Чат"), MEMORIES("Наш мир"),
-    PLANS("Наша жизнь"), CLOSER("Ближе")
+    PLANS("Наша жизнь"), CLOSER("Ближе"), GAMES("Игры")
 }
 
 private val panel = Color(0xFFFFE7E1)
@@ -114,7 +114,7 @@ fun DuoApp(
         bottomBar = {
             NavigationBar(containerColor = Color(0xFFFFFDFC)) {
                 val icons = listOf(Icons.Rounded.Home, Icons.Rounded.ChatBubble,
-                    Icons.Rounded.PhotoLibrary, Icons.Rounded.CalendarMonth, Icons.Rounded.Favorite)
+                    Icons.Rounded.PhotoLibrary, Icons.Rounded.CalendarMonth, Icons.Rounded.Favorite, Icons.Rounded.SportsEsports)
                 Tab.values().forEachIndexed { index, tab ->
                     NavigationBarItem(
                         selected = selected == tab,
@@ -141,6 +141,7 @@ fun DuoApp(
                 Tab.MEMORIES -> MemoriesScreen(store)
                 Tab.PLANS -> PlansScreen(store)
                 Tab.CLOSER -> CloserScreen(store)
+                Tab.GAMES -> CoupleGamesScreen(store)
             }
         }
     }
@@ -344,6 +345,7 @@ private fun SectionCard(title: String, subtitle: String, icon: androidx.compose.
 
 @Composable
 private fun ChatScreen(store: LocalStore) {
+    val context = LocalContext.current
     var localMessages by remember { mutableStateOf(store.read("messages")) }
     var remoteMessages by remember { mutableStateOf<List<DuoMessage>>(emptyList()) }
     var draft by remember { mutableStateOf("") }
@@ -352,6 +354,30 @@ private fun ChatScreen(store: LocalStore) {
     val pairId = store.readText("supabase_pair_id")
     val userId = store.readText("supabase_user_id")
     val scope = rememberCoroutineScope()
+    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                loading = true
+                try {
+                    if (pairId.isBlank() || userId.isBlank()) throw IOException("Сначала подключите второго участника.")
+                    val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                    if (!mime.startsWith("image/") && !mime.startsWith("video/")) throw IOException("Можно отправлять только фото и видео.")
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IOException("Не удалось прочитать выбранный файл.")
+                    if (bytes.size > 20 * 1024 * 1024) throw IOException("Файл больше 20 МБ. Выберите более короткое видео.")
+                    val name = "chat-${UUID.randomUUID()}" + if (mime.startsWith("video/")) ".mp4" else ".jpg"
+                    val path = SupabaseClient.uploadChatMedia(pairId, userId, name, mime, bytes, activeToken())
+                    val label = if (mime.startsWith("video/")) "Видео" else "Фото"
+                    val body = "[[ANNA_MEDIA]]$path|$mime|$label"
+                    val sent = SupabaseClient.sendMessage(pairId, userId, body, activeToken())
+                    remoteMessages = (remoteMessages + sent).distinctBy { it.id }.sortedBy { it.createdAt }
+                    syncStatus = "$label отправлено в защищённый чат."
+                } catch (error: Exception) {
+                    syncStatus = error.message ?: "Не удалось отправить файл."
+                } finally { loading = false }
+            }
+        }
+    }
 
     suspend fun activeToken(): String {
         val refresh = store.readText("supabase_refresh_token")
@@ -431,7 +457,22 @@ private fun ChatScreen(store: LocalStore) {
                             shape = RoundedCornerShape(18.dp)
                         ) {
                             Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                                Text(message.body)
+                                if (message.body.startsWith("[[ANNA_MEDIA]]")) {
+                                    val parts = message.body.removePrefix("[[ANNA_MEDIA]]").split("|")
+                                    val path = parts.getOrNull(0).orEmpty()
+                                    val label = parts.getOrNull(2).orEmpty().ifBlank { "Медиафайл" }
+                                    Text("📎 $label")
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            try {
+                                                val signed = SupabaseClient.createSignedMediaUrl(path, activeToken())
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(signed)))
+                                            } catch (error: Exception) {
+                                                syncStatus = error.message ?: "Не удалось открыть файл."
+                                            }
+                                        }
+                                    }) { Text("Открыть файл") }
+                                } else Text(message.body)
                                 Text(if (mine) "Вы" else "Второй участник", color = muted, fontSize = 9.sp)
                             }
                         }
@@ -449,7 +490,11 @@ private fun ChatScreen(store: LocalStore) {
                 }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            IconButton(
+                onClick = { mediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+                enabled = !loading && pairId.isNotBlank()
+            ) { Icon(Icons.Rounded.AttachFile, contentDescription = "Прикрепить фото или короткое видео") }
             OutlinedTextField(
                 value = draft, onValueChange = { draft = it.take(1000) },
                 modifier = Modifier.weight(1f), placeholder = { Text("Сообщение…") },
