@@ -26,6 +26,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import net.sqlcipher.database.SQLiteDatabase
@@ -384,6 +385,8 @@ internal class DuoOutboxSyncEngine(
             environment.accessToken().takeIf { it.isNotBlank() }
         } catch (error: CancellationException) {
             throw error
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             operations.forEach {
                 dao.recordFailure(
@@ -419,6 +422,8 @@ internal class DuoOutboxSyncEngine(
                 )
                 if (error.statusCode == 401) return DuoOutboxWorkerOutcome.SUCCESS
                 if (retryable) return DuoOutboxWorkerOutcome.RETRY
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 dao.recordFailure(
                     operation.operationId,
