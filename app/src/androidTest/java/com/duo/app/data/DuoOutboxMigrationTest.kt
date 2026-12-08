@@ -82,7 +82,7 @@ class DuoOutboxMigrationTest {
             .addMigrations(DuoOutboxDatabase.MIGRATION_1_2, DuoOutboxDatabase.MIGRATION_2_3)
             .build()
 
-        val pending = migrated.outbox().pending()
+        val pending = migrated.outbox().pending("user-a")
         assertEquals(1, pending.size)
         assertEquals("v1-operation", pending.single().operationId)
         assertEquals("json", pending.single().operationType)
@@ -130,7 +130,7 @@ class DuoOutboxMigrationTest {
             .addMigrations(DuoOutboxDatabase.MIGRATION_1_2, DuoOutboxDatabase.MIGRATION_2_3)
             .build()
 
-        val pending = migrated.outbox().pending()
+        val pending = migrated.outbox().pending("user-a")
         assertEquals(1, pending.size)
         assertEquals("delete", pending.single().operationType)
         assertEquals("delete-operation", pending.single().operationId)
