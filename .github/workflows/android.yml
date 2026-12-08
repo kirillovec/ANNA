@@ -57,6 +57,7 @@ jobs:
             echo "No common advertising or analytics SDK markers found in releaseRuntimeClasspath."
           fi
       - name: Run SQLCipher Room migration instrumentation tests
+        timeout-minutes: 30
         shell: bash
         env:
           ANDROID_SERIAL: emulator-5554
@@ -64,8 +65,10 @@ jobs:
           set -euo pipefail
           AVDMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name avdmanager | sort | tail -n 1)"
           printf 'no\n' | "$AVDMANAGER" create avd --force --name anna-ci --package "system-images;android-35;aosp_atd;x86_64" --device pixel_2
+          AVD_CONFIG="$HOME/.android/avd/anna-ci.avd/config.ini"
+          printf '\nhw.cpu.ncore=2\nhw.ramSize=4096\nhw.gpu.enabled=yes\n' >> "$AVD_CONFIG"
           adb start-server
-          "$ANDROID_HOME/emulator/emulator" -port 5554 -avd anna-ci -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel off -no-metrics > "$RUNNER_TEMP/emulator-console.log" 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -port 5554 -avd anna-ci -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel auto -no-metrics > "$RUNNER_TEMP/emulator-console.log" 2>&1 &
           EMULATOR_PID=$!
           cleanup() {
             adb -s "$ANDROID_SERIAL" logcat -d -v threadtime > "$RUNNER_TEMP/android-test-logcat.txt" 2>/dev/null || true
@@ -73,17 +76,21 @@ jobs:
             wait "$EMULATOR_PID" 2>/dev/null || true
           }
           trap cleanup EXIT
-          adb -s "$ANDROID_SERIAL" wait-for-device
+          timeout 5m adb -s "$ANDROID_SERIAL" wait-for-device
           booted=false
-          for _ in $(seq 1 600); do
+          for _ in $(seq 1 300); do
             if [ "$(adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
               booted=true
               break
             fi
+            if (( _ % 15 == 0 )); then
+              echo "Waiting for emulator boot: $((_ * 2)) seconds"
+              adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null || true
+            fi
             sleep 2
           done
           if [ "$booted" != true ]; then
-            echo "Emulator did not finish booting within 20 minutes."
+            echo "Emulator did not finish booting within 10 minutes."
             cat "$RUNNER_TEMP/emulator-console.log"
             exit 1
           fi
@@ -99,7 +106,7 @@ jobs:
             echo "Android input service did not become ready."
             exit 1
           fi
-          gradle --no-daemon --stacktrace :app:connectedDebugAndroidTest
+          timeout 15m gradle --no-daemon --stacktrace --info :app:connectedDebugAndroidTest
       - name: Upload Android test diagnostics
         if: always()
         uses: actions/upload-artifact@v4
