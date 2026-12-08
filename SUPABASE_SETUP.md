@@ -2,6 +2,9 @@
 
 Эта инструкция подготавливает облачный backend приложения «Анна». SQL-схема хранится в репозитории; сам проект Supabase должен быть создан владельцем аккаунта и подключён к сборке. Не вставляйте секреты в чат.
 
+## Текущий статус проверки
+Последний GitHub Actions smoke test подтвердил, что `SUPABASE_URL` и `SUPABASE_PUBLISHABLE_KEY` заданы, Supabase Auth endpoint отвечает, а REST/RPC проверки не получили ошибок о пропавших таблице пары или RPC приглашений. Это не заменяет полную проверку RLS и Storage. После настройки обязательно выполните `supabase/verification/verify_backend.sql` в SQL Editor и проверьте пару на двух отдельных аккаунтах.
+
 ## 1. Создать бесплатный проект
 1. Откройте https://supabase.com/dashboard и создайте проект.
 2. Сохраните пароль БД в своём менеджере паролей.
@@ -9,7 +12,7 @@
 
 ## 2. Применить схему
 1. Откройте SQL Editor → New query.
-2. Примените все SQL-файлы из `supabase/migrations/` строго по порядку номеров: `0001` … `0008`. Каждый файл выполняйте целиком и переходите к следующему только после успешного результата.
+2. Примените все SQL-файлы из `supabase/migrations/` строго по порядку номеров: `0001` … `0009`. Каждый файл выполняйте целиком и переходите к следующему только после успешного результата.
 3. `0007` задаёт SQL-привилегии роли `authenticated` и RPC-функции отметок выполнения. `0008` исправляет права на совместное редактирование задач, событий, покупок и желаний: оба участника могут менять общие поля, но не могут подменять автора или пару.
 4. После миграций выполните `supabase/verification/verify_backend.sql` в SQL Editor. Скрипт проверяет наличие таблиц, включённый RLS, права на RPC и приватность Storage bucket; он не создаёт и не изменяет пользовательские данные.
 5. В Authentication → Providers включите Email.
@@ -23,7 +26,7 @@
 
 1. В GitHub откройте репозиторий `kirillovec/ANNA`.
 2. Перейдите в Settings → Secrets and variables → Actions.
-3. Создайте repository secrets:
+3. Проверьте наличие repository secrets (если отсутствуют — создайте):
    - `SUPABASE_URL` — Project URL из Supabase.
    - `SUPABASE_PUBLISHABLE_KEY` — publishable key (или legacy anon key).
 4. Запустите Actions → Android CI → Run workflow либо отправьте новый commit. Новый APK будет собран с этими параметрами.
@@ -45,7 +48,7 @@
 - оба участника могут создавать общие задачи/события/покупки/желания и менять их состояние;
 - участник не может подменить автора записи;
 - третий аккаунт не читает и не изменяет данные пары и не получает доступ к закрытому Storage bucket;
-- фото загружаются только в путь `<pair_uuid>/<user_uuid>/<filename>` внутри приватного bucket `duo-private`;
+- фото загружаются только в путь `<pair_uuid>/<user_uuid>/<filename>` внутри приватного bucket `duo-private`; размер файла ограничен 20 MiB, ролик — 60 секундами;
 - приглашение истекает через 24 часа, не принимается повторно, а пара не может получить третьего участника;
 - выход из аккаунта завершает серверную сессию; истёкшая сессия обновляется refresh token.
 
@@ -59,6 +62,7 @@
 
 The Android app supports:
 - Email/password registration and sign-in, email confirmation, and password recovery.
+- Opening shared pair-invitation deep links (`anna://pair/invite?code=...`) in the app, with the invite code prefilled.
 - Google OAuth in the browser, returning to the app through `anna://auth/callback`.
 - Phone sign-in through SMS one-time passwords.
 
@@ -86,3 +90,12 @@ The Android app supports:
 - Test OTP request limits, expired codes, wrong codes, and resend behavior.
 - Test a separate account for each sign-in method. Do not merge identities based only on matching email/phone strings.
 - Google OAuth and phone sign-in are unavailable until their respective providers are configured in the Supabase dashboard.
+
+
+## 8. Private chat video (v0.8+)
+Migration `0009_private_chat_video_media.sql` extends the existing private `duo-private` bucket MIME allowlist to short video formats. The app accepts videos up to 60 seconds and 20 MiB. Keep the bucket private and preserve the member-only Storage policies created by migration 0001. The app creates a signed viewing URL that expires after 10 minutes.
+
+## 9. Invitation links and shared activities (v0.9)
+- The invite screen can share a deep link: `anna://pair/invite?code=XXXXXXXXXX`. Android opens the app and pre-fills the one-time invitation code. The QR code encodes the same link. The recipient must have the app installed; otherwise, use the displayed 10-character code manually.
+- The Chat screen detects HTTP/HTTPS links in messages and offers an explicit "Открыть ссылку" action. Android opens the URL using an installed browser or compatible app.
+- The Games screen includes a "Чем заняться" mode with home, outdoor, romantic, teamwork, and seven-day challenge ideas. A selected idea can be added to the shared wishes list when Supabase is configured, or saved locally otherwise.

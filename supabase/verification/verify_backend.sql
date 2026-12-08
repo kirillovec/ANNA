@@ -1,4 +1,4 @@
--- Run after applying migrations 0001 through 0008 in Supabase SQL Editor.
+-- Run after applying migrations 0001 through 0009 in Supabase SQL Editor.
 -- This is a read-only smoke check: it does not create test users or modify app data.
 do $$
 declare
@@ -53,6 +53,27 @@ begin
     where id = 'duo-private' and public = false
   ) then
     raise exception 'Private Storage bucket duo-private is missing or public';
+  end if;
+
+  if not exists (
+    select 1 from storage.buckets
+    where id = 'duo-private'
+      and file_size_limit = 20971520
+      and 'video/mp4' = any(allowed_mime_types)
+  ) then
+    raise exception 'Private media bucket is missing the 20 MiB limit or MP4 video MIME support';
+  end if;
+
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'storage' and tablename = 'objects'
+      and policyname = 'pair members read private media'
+  ) or not exists (
+    select 1 from pg_policies
+    where schemaname = 'storage' and tablename = 'objects'
+      and policyname = 'pair members upload own folder'
+  ) then
+    raise exception 'Private media member policies are missing';
   end if;
 
   if has_column_privilege('authenticated', 'public.duo_tasks', 'created_by', 'UPDATE')

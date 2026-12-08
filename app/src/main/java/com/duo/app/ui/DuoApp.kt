@@ -55,14 +55,25 @@ private enum class Tab(val title: String) {
 private val panel = Color(0xFFFFE7E1)
 private val muted = Color(0xFF817579)
 
+private fun extractWebLinks(text: String): List<String> =
+    Regex("""https?://[^\s<>()]+""", RegexOption.IGNORE_CASE)
+        .findAll(text)
+        .map { it.value.trimEnd('.', ',', '!', '?', ';', ':') }
+        .filter { it.length > 8 }
+        .distinct()
+        .toList()
+
 @Composable
 fun DuoApp(
     oauthCallback: Uri? = null,
-    onOAuthCallbackConsumed: () -> Unit = {}
+    onOAuthCallbackConsumed: () -> Unit = {},
+    pairInviteCode: String? = null,
+    onPairInviteConsumed: () -> Unit = {}
 ) {
     var selected by remember { mutableStateOf(Tab.HOME) }
-    var showPairing by remember { mutableStateOf(false) }
+    var showPairing by remember { mutableStateOf(!pairInviteCode.isNullOrBlank()) }
     var showSettings by remember { mutableStateOf(false) }
+    var showPasswordRecovery by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val store = remember { LocalStore(context) }
     var authenticated by remember {
@@ -72,21 +83,28 @@ fun DuoApp(
         )
     }
 
+    LaunchedEffect(pairInviteCode) {
+        if (!pairInviteCode.isNullOrBlank()) showPairing = true
+    }
+
     LaunchedEffect(oauthCallback) {
         if (oauthCallback != null) {
             val fragment = oauthCallback.fragment.orEmpty()
-            if (fragment.isNotBlank()) {
-                val callbackData = Uri.parse("https://anna.local/?$fragment")
-                val access = callbackData.getQueryParameter("access_token")
-                val refresh = callbackData.getQueryParameter("refresh_token")
-                if (!access.isNullOrBlank()) {
-                    store.writeText("supabase_access_token", access)
-                    if (!refresh.isNullOrBlank()) store.writeText("supabase_refresh_token", refresh)
-                    runCatching { SupabaseClient.getUserId(access) }.getOrNull()?.let {
-                        store.writeText("supabase_user_id", it)
-                    }
-                    authenticated = true
+            val callbackData = Uri.parse("https://anna.local/?$fragment")
+            val access = callbackData.getQueryParameter("access_token")
+                ?: oauthCallback.getQueryParameter("access_token")
+            val refresh = callbackData.getQueryParameter("refresh_token")
+                ?: oauthCallback.getQueryParameter("refresh_token")
+            val callbackType = callbackData.getQueryParameter("type")
+                ?: oauthCallback.getQueryParameter("type")
+            if (callbackType == "recovery") showPasswordRecovery = true
+            if (!access.isNullOrBlank()) {
+                store.writeText("supabase_access_token", access)
+                if (!refresh.isNullOrBlank()) store.writeText("supabase_refresh_token", refresh)
+                runCatching { SupabaseClient.getUserId(access) }.getOrNull()?.let {
+                    store.writeText("supabase_user_id", it)
                 }
+                authenticated = true
             }
             onOAuthCallbackConsumed()
         }
@@ -97,11 +115,20 @@ fun DuoApp(
         return
     }
 
+    if (showPasswordRecovery) {
+        PasswordRecoveryScreen(
+            store = store,
+            onCompleted = { showPasswordRecovery = false; authenticated = true }
+        )
+        return
+    }
+
     if (showPairing) {
         PairingScreen(
             store = store,
-            onBack = { showPairing = false },
-            onSignedOut = { authenticated = false; showPairing = false }
+            onBack = { showPairing = false; onPairInviteConsumed() },
+            onSignedOut = { authenticated = false; showPairing = false; onPairInviteConsumed() },
+            initialInviteCode = pairInviteCode.orEmpty()
         )
         return
     }
@@ -212,6 +239,59 @@ internal class LocalStore(context: Context) {
 }
 
 
+
+@Composable
+private fun PasswordRecoveryScreen(store: LocalStore, onCompleted: () -> Unit) {
+    var password by remember { mutableStateOf("") }
+    var repeatPassword by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Spacer(Modifier.height(40.dp))
+        Text("Новый пароль", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("Придумайте новый пароль для вашего аккаунта «Анна».", color = muted)
+        OutlinedTextField(
+            value = password, onValueChange = { password = it },
+            modifier = Modifier.fillMaxWidth(), label = { Text("Новый пароль") },
+            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+            singleLine = true
+        )
+        OutlinedTextField(
+            value = repeatPassword, onValueChange = { repeatPassword = it },
+            modifier = Modifier.fillMaxWidth(), label = { Text("Повторите пароль") },
+            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+            singleLine = true
+        )
+        if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+        Button(
+            onClick = {
+                scope.launch {
+                    loading = true
+                    try {
+                        if (password.length < 8) throw IOException("Пароль должен содержать не менее 8 символов.")
+                        if (password != repeatPassword) throw IOException("Пароли не совпадают.")
+                        val token = store.readText("supabase_access_token")
+                        if (token.isBlank()) throw IOException("Ссылка восстановления истекла. Запросите письмо ещё раз.")
+                        SupabaseClient.updatePassword(password, token)
+                        status = "Пароль изменён. Теперь можно пользоваться приложением."
+                        store.writeText("supabase_refresh_token", "")
+                        onCompleted()
+                    } catch (error: Exception) {
+                        status = error.message ?: "Не удалось изменить пароль."
+                    } finally { loading = false }
+                }
+            },
+            enabled = !loading && password.length >= 8 && password == repeatPassword,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (loading) "Сохраняю…" else "Сохранить новый пароль") }
+    }
+}
+
 @Composable
 private fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
@@ -313,7 +393,7 @@ private fun HomeScreen(onPair: () -> Unit, onSettings: () -> Unit, pairConnected
                         fontSize = 21.sp, fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        if (pairConnected) "Приглашение принято. Следующий этап — синхронизация общих данных."
+                        if (pairConnected) "Вы уже связаны. Откройте чат, игры и общие планы."
                         else "Войдите или зарегистрируйтесь, чтобы создать приглашение для второго участника.",
                         color = Color(0xFF786B70), fontSize = 13.sp
                     )
@@ -327,8 +407,8 @@ private fun HomeScreen(onPair: () -> Unit, onSettings: () -> Unit, pairConnected
             }
         }
         item { SectionCard("Ваши данные на устройстве", "$messages сообщений · $memories воспоминаний · $tasks дел · $shopping покупок", Icons.Rounded.Storage) }
-        item { SectionCard("Приватность", "При настроенном Supabase чат, воспоминания, задачи, покупки и желания доступны обоим участникам. Фото, календарь и бюджет ещё не подключены.", Icons.Rounded.Lock) }
-        item { Text("Вы можете пользоваться заметками, списком дел и личным черновиком чата уже сейчас.", color = muted, fontSize = 12.sp) }
+        item { SectionCard("Приватность", "Общие данные доступны только участникам пары. Фото и короткие видео отправляются в закрытый чат; для облачной работы нужен подключённый Supabase.", Icons.Rounded.Lock) }
+        item { Text("Идеи для свиданий, разговоры, совместные желания и маленькие задания ждут вас во вкладке «Игры».", color = muted, fontSize = 12.sp) }
     }
 }
 
@@ -374,7 +454,11 @@ private fun ChatScreen(store: LocalStore) {
                 try {
                     if (pairId.isBlank() || userId.isBlank()) throw IOException("Сначала подключите второго участника.")
                     val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-                    if (!mime.startsWith("image/") && !mime.startsWith("video/")) throw IOException("Можно отправлять только фото и видео.")
+                    val supportedMediaTypes = setOf(
+                        "image/jpeg", "image/png", "image/webp", "image/heic",
+                        "video/mp4", "video/quicktime", "video/webm", "video/3gpp"
+                    )
+                    if (mime !in supportedMediaTypes) throw IOException("Формат не поддерживается. Выберите JPEG, PNG, WebP, HEIC, MP4, MOV или WebM.")
                     if (mime.startsWith("video/")) {
                         val durationMs = MediaMetadataRetriever().let { retriever ->
                             try {
@@ -387,7 +471,16 @@ private fun ChatScreen(store: LocalStore) {
                     val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                         ?: throw IOException("Не удалось прочитать выбранный файл.")
                     if (bytes.size > 20 * 1024 * 1024) throw IOException("Файл больше 20 МБ. Выберите более короткое видео.")
-                    val extension = when (mime) { "video/quicktime" -> ".mov"; "video/webm" -> ".webm"; "video/3gpp" -> ".3gp"; else -> if (mime.startsWith("video/")) ".mp4" else ".jpg" }
+                    val extension = when (mime) {
+                        "image/png" -> ".png"
+                        "image/webp" -> ".webp"
+                        "image/heic" -> ".heic"
+                        "video/quicktime" -> ".mov"
+                        "video/webm" -> ".webm"
+                        "video/3gpp" -> ".3gp"
+                        "video/mp4" -> ".mp4"
+                        else -> ".jpg"
+                    }
                     val name = "chat-${UUID.randomUUID()}$extension"
                     val path = SupabaseClient.uploadChatMedia(pairId, userId, name, mime, bytes, activeToken())
                     val label = if (mime.startsWith("video/")) "Видео" else "Фото"
@@ -477,13 +570,22 @@ private fun ChatScreen(store: LocalStore) {
                                         scope.launch {
                                             try {
                                                 val signed = SupabaseClient.createSignedMediaUrl(path, activeToken())
-                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(signed)))
+                                                val mimeType = parts.getOrNull(1).orEmpty().ifBlank { "*/*" }
+                                                context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(signed), mimeType))
                                             } catch (error: Exception) {
                                                 syncStatus = error.message ?: "Не удалось открыть файл."
                                             }
                                         }
                                     }) { Text("Открыть файл") }
-                                } else Text(message.body)
+                                } else {
+                                    Text(message.body)
+                                    extractWebLinks(message.body).forEach { link ->
+                                        TextButton(onClick = {
+                                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
+                                                .onFailure { syncStatus = "Не удалось открыть ссылку: ${it.message ?: "нет браузера"}" }
+                                        }) { Text("Открыть ссылку") }
+                                    }
+                                }
                                 Text(if (mine) "Вы" else "Второй участник", color = muted, fontSize = 9.sp)
                             }
                         }
@@ -494,6 +596,12 @@ private fun ChatScreen(store: LocalStore) {
                         Surface(color = panel, shape = RoundedCornerShape(18.dp)) {
                             Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                                 Text(message)
+                                extractWebLinks(message).forEach { link ->
+                                    TextButton(onClick = {
+                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
+                                            .onFailure { syncStatus = "Не удалось открыть ссылку: ${it.message ?: "нет браузера"}" }
+                                    }) { Text("Открыть ссылку") }
+                                }
                                 Text("Сохранено на этом устройстве", color = muted, fontSize = 9.sp)
                             }
                         }
