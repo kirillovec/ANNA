@@ -55,6 +55,28 @@ jobs:
           else
             echo "::warning::Supabase Auth endpoint returned HTTP $STATUS; check the project URL and service status."
           fi
+      - name: Check Supabase schema and invite RPC
+        if: env.SUPABASE_URL != '' && env.SUPABASE_PUBLISHABLE_KEY != ''
+        run: |
+          TABLE_BODY="$(curl -sS --max-time 20 \
+            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+            -H "Authorization: Bearer $SUPABASE_PUBLISHABLE_KEY" \
+            "$SUPABASE_URL/rest/v1/duo_pairs?select=id&limit=0" || true)"
+          if echo "$TABLE_BODY" | grep -q "PGRST205"; then
+            echo "::warning::Supabase table public.duo_pairs is missing. Apply migrations 0001-0009."
+          else
+            echo "Supabase table endpoint did not report a missing-table error."
+          fi
+          RPC_BODY="$(curl -sS --max-time 20 -X POST \
+            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+            -H "Authorization: Bearer $SUPABASE_PUBLISHABLE_KEY" \
+            -H "Content-Type: application/json" -d '{}' \
+            "$SUPABASE_URL/rest/v1/rpc/duo_create_pair_invite" || true)"
+          if echo "$RPC_BODY" | grep -q "PGRST202"; then
+            echo "::warning::Pair invitation RPC is missing. Apply migrations 0001-0009."
+          else
+            echo "Pair invitation RPC endpoint did not report a missing-function error."
+          fi
       - name: Build debug APK
         run: gradle --no-daemon --stacktrace -PSUPABASE_URL="$SUPABASE_URL" -PSUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" :app:assembleDebug
       - name: Verify APK exists
