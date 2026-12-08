@@ -53,3 +53,36 @@
 
 ## 6. Ограничения
 Пока владелец проекта не создал Supabase и не применил миграции, облачный backend нельзя считать развёрнутым или проверенным в реальной среде. Бесплатный тариф Supabase имеет квоты и ограничения, которые могут меняться; он не гарантирует безлимитное хранение, трафик или круглосуточную доступность.
+
+
+## 7. Auth providers for Anna v0.7
+
+The Android app supports:
+- Email/password registration and sign-in, email confirmation, and password recovery.
+- Google OAuth in the browser, returning to the app through `anna://auth/callback`.
+- Phone sign-in through SMS one-time passwords.
+
+### Google OAuth
+1. In Supabase → Authentication → URL Configuration, add `anna://auth/callback` to the allowed Redirect URLs.
+2. In Google Cloud Console, create a Web OAuth client.
+3. Add the Supabase callback URL shown by the Google provider settings (usually `https://<project-ref>.supabase.co/auth/v1/callback`) to the Web OAuth client's Authorized redirect URIs.
+4. In Supabase → Authentication → Providers → Google, enable Google and enter the Web Client ID and Client Secret.
+5. The app opens Supabase's Google authorization endpoint and receives the session at `anna://auth/callback`. The app package remains `com.duo.app`; the callback scheme is `anna`.
+
+### Email
+1. In Supabase → Authentication → Providers → Email, enable Email.
+2. Keep email confirmation enabled for production.
+3. Configure SMTP for reliable delivery of confirmation and password recovery messages.
+4. Ensure the confirmation and recovery redirect destinations are allowed by the URL Configuration.
+
+### Phone / SMS
+1. In Supabase → Authentication → Providers → Phone, enable phone authentication.
+2. Configure a supported SMS provider and its credentials in Supabase.
+3. Set the SMS OTP template and rate limits.
+4. Test with a verified test number before production. SMS provider usage can be billed separately; Supabase Auth itself does not make SMS delivery free.
+
+### Final checks
+- Confirm the Google callback, email confirmation link, and password recovery link return to the expected app/web destination.
+- Test OTP request limits, expired codes, wrong codes, and resend behavior.
+- Test a separate account for each sign-in method. Do not merge identities based only on matching email/phone strings.
+- Google OAuth and phone sign-in are unavailable until their respective providers are configured in the Supabase dashboard.
