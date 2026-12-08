@@ -324,8 +324,10 @@ object DuoOfflineQueue {
 }
 
 internal object DuoOutboxWorkerPolicy {
+    fun hasSignedInAccount(currentUserId: String): Boolean = currentUserId.isNotBlank()
+
     fun belongsToCurrentAccount(currentUserId: String, operationOwnerId: String): Boolean =
-        currentUserId.isNotBlank() && currentUserId == operationOwnerId
+        hasSignedInAccount(currentUserId) && currentUserId == operationOwnerId
 
     fun requiresInteractiveSignIn(statusCode: Int?): Boolean =
         statusCode != null && statusCode in 400..499 && statusCode != 429
@@ -341,7 +343,7 @@ class DuoOutboxWorker(
         // Never inspect or mutate another account's operations. An unauthenticated
         // startup is a no-op: queued data must survive sign-out and app restarts.
         val currentUserId = store.readText("supabase_user_id")
-        if (!DuoOutboxWorkerPolicy.belongsToCurrentAccount(currentUserId, currentUserId)) return Result.success()
+        if (!DuoOutboxWorkerPolicy.hasSignedInAccount(currentUserId)) return Result.success()
         val operations = dao.pending(currentUserId)
         if (operations.isEmpty()) return Result.success()
         val accessToken = try {
@@ -376,7 +378,7 @@ class DuoOutboxWorker(
         for (operation in operations) {
             // The account may have changed while refresh was in flight. Never replay
             // an operation using credentials belonging to a different account.
-            if (store.readText("supabase_user_id") != currentUserId) return Result.success()
+            if (!DuoOutboxWorkerPolicy.belongsToCurrentAccount(store.readText("supabase_user_id"), operation.ownerUserId)) return Result.success()
             try {
                 when (operation.operationType) {
                     "photo_upload" -> {
