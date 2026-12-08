@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import net.sqlcipher.database.SQLiteDatabase
 import net.sqlcipher.database.SupportFactory
@@ -167,6 +168,26 @@ class DuoOutboxWorkerSafetyTest {
             environment.replayFailure = null
             assertEquals(DuoOutboxWorkerOutcome.SUCCESS, DuoOutboxSyncEngine(dao, environment).run())
             assertTrue(dao.pending("user-a").isEmpty())
+        }
+    }
+
+    @Test
+    fun workerCancellationPropagatesWithoutRecordingAFalseFailure() = runBlocking {
+        withDatabase("duo-outbox-cancellation-test.db") { dao ->
+            dao.enqueue(operation("user-a", "cancel-me"))
+            val environment = FakeEnvironment(
+                userId = "user-a",
+                replayFailure = CancellationException("Worker stopped")
+            )
+
+            var cancelled = false
+            try {
+                DuoOutboxSyncEngine(dao, environment).run()
+            } catch (_: CancellationException) {
+                cancelled = true
+            }
+            assertTrue(cancelled)
+            assertEquals(0, dao.pending("user-a").single().attempts)
         }
     }
 
