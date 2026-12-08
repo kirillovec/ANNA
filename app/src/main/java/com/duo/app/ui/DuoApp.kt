@@ -145,7 +145,12 @@ fun DuoApp(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            NavigationBar(containerColor = Color(0xFFFFFDFC)) {
+            NavigationBar(
+                containerColor = Color(0xFFFFFDFC),
+                contentColor = Color(0xFF49383E),
+                indicatorColor = Color(0xFFFFD8D1),
+                tonalElevation = 8.dp
+            ) {
                 val icons = listOf(Icons.Rounded.Home, Icons.Rounded.ChatBubble,
                     Icons.Rounded.MenuBook, Icons.Rounded.CalendarMonth, Icons.Rounded.Favorite, Icons.Rounded.SportsEsports)
                 Tab.values().forEachIndexed { index, tab ->
@@ -716,8 +721,12 @@ private fun DiaryScreen(store: LocalStore) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Дневник для двоих", fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                Text("Ваши дни, слова и фотографии", color = muted, fontSize = 12.sp)
+                Text("Дневник для двоих", fontSize = 25.sp, fontWeight = FontWeight.Bold,
+                    color = Color(0xFF392B31))
+                Text("Маленькая история вашей пары", color = muted, fontSize = 12.sp)
+            }
+            TextButton(onClick = { selectedDate = LocalDate.now(); month = YearMonth.now() }) {
+                Text("Сегодня", color = Color(0xFF9B5368), fontWeight = FontWeight.SemiBold)
             }
             IconButton(onClick = {
                 scope.launch {
@@ -730,7 +739,7 @@ private fun DiaryScreen(store: LocalStore) {
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth()) {
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
             IconButton(onClick = { month = month.minusMonths(1) }) { Icon(Icons.Rounded.ChevronLeft, contentDescription = "Предыдущий месяц") }
             Text(month.format(DateTimeFormatter.ofPattern("LLLL yyyy", Locale("ru")).withLocale(Locale("ru")))
                 .replaceFirstChar { it.uppercase(Locale("ru")) }, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
@@ -768,10 +777,22 @@ private fun DiaryScreen(store: LocalStore) {
                 }
             }
         }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(selectedDate.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))
+                    .withLocale(Locale("ru"))).replaceFirstChar { it.uppercase(Locale("ru")) },
+                    fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color(0xFF392B31))
+                Text(if (selectedDate == LocalDate.now()) "Сегодня — самое время сохранить момент"
+                    else "Воспоминания, которые хочется оставить", color = muted, fontSize = 11.sp)
+            }
+            Surface(color = Color(0xFFFFE7E1), shape = RoundedCornerShape(50)) {
+                Text("${entries.count { it.entryDate == selectedDate.toString() }} записей",
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    color = Color(0xFF895164), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
         Spacer(Modifier.height(8.dp))
-        Text(selectedDate.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))
-            .withLocale(Locale("ru"))).replaceFirstChar { it.uppercase(Locale("ru")) },
-            fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         if (pairId.isBlank()) {
             Text("Чтобы вести общий дневник, сначала подключите второго участника в разделе «Главная» → «Пригласить».",
                 color = muted, fontSize = 12.sp)
@@ -836,7 +857,15 @@ private fun DiaryScreen(store: LocalStore) {
             selectedPhoto?.let { Text("Выбрано фото: ${it.lastPathSegment ?: "из галереи"}", color = muted, fontSize = 11.sp) }
             val dayEntries = entries.filter { it.entryDate == selectedDate.toString() }
             if (dayEntries.isEmpty()) {
-                Text("За эту дату записей пока нет. Сохраните первый момент.", color = muted, fontSize = 12.sp)
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF7F4)),
+                    shape = RoundedCornerShape(18.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color(0xFFB36B80))
+                        Spacer(Modifier.width(10.dp))
+                        Text("Здесь появится ваша история этого дня. Добавьте слова или фотографию.",
+                            color = muted, fontSize = 12.sp)
+                    }
+                }
             } else {
                 LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     itemsIndexed(dayEntries) { _, entry ->
