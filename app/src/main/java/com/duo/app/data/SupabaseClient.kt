@@ -161,7 +161,16 @@ object SupabaseClient {
     }
 
     suspend fun signOut(accessToken: String) {
-        DuoOfflineQueue.cancelSync(com.duo.app.DuoApplication.appContext)
+        val appContext = com.duo.app.DuoApplication.appContext
+        // Stop local replay before the remote logout request. Clear the active
+        // identity immediately so an in-flight worker cannot start another write
+        // while the network logout is still pending or unavailable.
+        DuoOfflineQueue.cancelSync(appContext)
+        val store = LocalStore(appContext)
+        store.writeText("supabase_access_token", "")
+        store.writeText("supabase_refresh_token", "")
+        store.writeText("supabase_user_id", "")
+        store.writeText("supabase_pair_id", "")
         try {
             request("/auth/v1/logout", JSONObject(), accessToken)
         } finally {
@@ -170,7 +179,7 @@ object SupabaseClient {
                 lastRefreshSession = null
                 lastRefreshAtMs = 0L
             }
-            runCatching { DuoOfflineQueue.clearCache(com.duo.app.DuoApplication.appContext) }
+            runCatching { DuoOfflineQueue.clearCache(appContext) }
         }
     }
 
