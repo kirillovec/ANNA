@@ -64,9 +64,26 @@ jobs:
         run: |
           set -euo pipefail
           AVDMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name avdmanager | sort | tail -n 1)"
+          export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
+          mkdir -p "$ANDROID_AVD_HOME"
           printf 'no\n' | "$AVDMANAGER" create avd --force --name anna-ci --package "system-images;android-35;aosp_atd;x86_64" --device pixel_2
-          AVD_CONFIG="$HOME/.android/avd/anna-ci.avd/config.ini"
-          printf '\nhw.cpu.ncore=2\nhw.ramSize=4096\nhw.gpu.enabled=yes\n' >> "$AVD_CONFIG"
+          AVD_INFO="$("$AVDMANAGER" list avd)"
+          printf '%s\n' "$AVD_INFO"
+          AVD_PATH="$(printf '%s\n' "$AVD_INFO" | awk '/Name: anna-ci/{found=1} found && /Path:/{print $2; exit}')"
+          if [ -z "$AVD_PATH" ]; then
+            AVD_PATH="$(find "$ANDROID_AVD_HOME" -maxdepth 2 -type d -name 'anna-ci.avd' -print -quit)"
+          fi
+          if [ -z "$AVD_PATH" ] || [ ! -d "$AVD_PATH" ]; then
+            echo "Could not locate the created anna-ci AVD."
+            exit 1
+          fi
+          AVD_CONFIG="$AVD_PATH/config.ini"
+          if [ -f "$AVD_CONFIG" ]; then
+            printf '\nhw.cpu.ncore=2\nhw.ramSize=4096\nhw.gpu.enabled=yes\n' >> "$AVD_CONFIG"
+          else
+            echo "AVD config file not found at $AVD_CONFIG; continuing with default hardware profile."
+            ls -la "$AVD_PATH"
+          fi
           adb start-server
           "$ANDROID_HOME/emulator/emulator" -port 5554 -avd anna-ci -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel auto -no-metrics > "$RUNNER_TEMP/emulator-console.log" 2>&1 &
           EMULATOR_PID=$!
