@@ -1,6 +1,7 @@
 package com.duo.app.ui
 
 import android.graphics.Bitmap
+import android.content.Intent
 import android.graphics.Color
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
@@ -18,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -30,10 +32,10 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.MultiFormatWriter
 
 @Composable
-internal fun PairingScreen(store: LocalStore, onBack: () -> Unit, onSignedOut: () -> Unit = {}) {
+internal fun PairingScreen(store: LocalStore, onBack: () -> Unit, onSignedOut: () -> Unit = {}, initialInviteCode: String = "") {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var inviteCode by remember { mutableStateOf("") }
+    var inviteCode by remember { mutableStateOf(initialInviteCode) }
     var createdCode by remember { mutableStateOf("") }
     var qrBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var status by remember { mutableStateOf("") }
@@ -41,8 +43,11 @@ internal fun PairingScreen(store: LocalStore, onBack: () -> Unit, onSignedOut: (
     var accessToken by remember { mutableStateOf(store.readText("supabase_access_token")) }
     var refreshToken by remember { mutableStateOf(store.readText("supabase_refresh_token")) }
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val signedIn = accessToken.isNotBlank()
+
+    LaunchedEffect(initialInviteCode) { if (initialInviteCode.isNotBlank()) inviteCode = initialInviteCode }
 
     fun saveSession(session: DuoAuthSession) {
         session.accessToken?.let {
@@ -157,7 +162,7 @@ internal fun PairingScreen(store: LocalStore, onBack: () -> Unit, onSignedOut: (
                                 try {
                                     val invite = SupabaseClient.createInvite(currentToken())
                                     createdCode = invite.code
-                                    qrBitmap = createInviteQr(invite.code)
+                                    qrBitmap = createInviteQr("anna://pair/invite?code=${invite.code}")
                                     store.writeText("supabase_pair_id", invite.pairId)
                                     status = "Код действует до ${invite.expiresAt}."
                                 } catch (error: Exception) {
@@ -183,6 +188,18 @@ internal fun PairingScreen(store: LocalStore, onBack: () -> Unit, onSignedOut: (
                                 Icon(Icons.Rounded.ContentCopy, contentDescription = "Скопировать код")
                             }
                         }
+                        OutlinedButton(
+                            onClick = {
+                                val inviteLink = "anna://pair/invite?code=$createdCode"
+                                val share = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, "Приглашение в наше пространство «Анна»")
+                                    putExtra(Intent.EXTRA_TEXT, "Присоединяйся к нашему пространству в приложении «Анна». Открой ссылку на телефоне с установленным приложением или введи код вручную: $createdCode\n$inviteLink")
+                                }
+                                context.startActivity(Intent.createChooser(share, "Отправить приглашение"))
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Отправить приглашение") }
                     }
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
                     Text("Принять приглашение", style = MaterialTheme.typography.titleMedium)
