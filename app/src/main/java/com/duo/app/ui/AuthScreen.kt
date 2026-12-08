@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
 private enum class SignInMethod { EMAIL, PHONE }
 
 @Composable
-internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit) {
+internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit, onContinueLocal: () -> Unit) {
     var method by remember { mutableStateOf(SignInMethod.EMAIL) }
     var isRegistration by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
@@ -40,6 +40,7 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit) {
     var codeSent by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
+    var checkingConnection by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -111,6 +112,24 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit) {
                         )
                     }
 
+                    if (!SupabaseClient.isConfigured) {
+                        Text("Облачная авторизация не подключена в этом APK. Нужна сборка с GitHub Secrets SUPABASE_URL и SUPABASE_PUBLISHABLE_KEY.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        TextButton(
+                            enabled = !checkingConnection && !loading,
+                            onClick = {
+                                scope.launch {
+                                    checkingConnection = true
+                                    status = ""
+                                    try { status = SupabaseClient.checkAuthHealth() }
+                                    catch (error: Exception) { status = error.message ?: "Не удалось связаться с Supabase." }
+                                    finally { checkingConnection = false }
+                                }
+                            },
+                            modifier = Modifier.align(Alignment.CenterHorizontally)
+                        ) { Text(if (checkingConnection) "Проверяем соединение…" else "Проверить соединение с сервером") }
+                    }
+
                     if (method == SignInMethod.EMAIL) {
                         Text(if (isRegistration) "Создать аккаунт" else "Рады снова видеть вас!",
                             style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -133,7 +152,8 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit) {
                                     loading = true
                                     status = ""
                                     try {
-                                        val session = if (isRegistration) SupabaseClient.signUp(email, password) else SupabaseClient.signIn(email, password)
+                                        val normalizedEmail = email.trim().lowercase(java.util.Locale.ROOT)
+                                        val session = if (isRegistration) SupabaseClient.signUp(normalizedEmail, password) else SupabaseClient.signIn(normalizedEmail, password)
                                         if (session.accessToken.isNullOrBlank() && isRegistration) {
                                             status = "Аккаунт создан. Подтвердите почту по ссылке из письма, затем войдите."
                                         } else {
@@ -145,7 +165,7 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit) {
                                     } finally { loading = false }
                                 }
                             },
-                            enabled = !loading && email.contains("@") && password.length >= 6,
+                            enabled = SupabaseClient.isConfigured && !loading && email.trim().contains("@") && password.length >= 6,
                             modifier = Modifier.fillMaxWidth().height(52.dp),
                             shape = RoundedCornerShape(16.dp)
                         ) {
@@ -164,7 +184,7 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit) {
                                     } finally { loading = false }
                                 }
                             },
-                            enabled = !loading && email.contains("@"),
+                            enabled = SupabaseClient.isConfigured && !loading && email.trim().contains("@"),
                             modifier = Modifier.align(Alignment.CenterHorizontally)
                         ) { Text("Забыли пароль?") }
                         TextButton(onClick = { isRegistration = !isRegistration; status = "" },
@@ -208,7 +228,7 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit) {
                                     } finally { loading = false }
                                 }
                             },
-                            enabled = !loading && phone.startsWith("+") && phone.count { it.isDigit() } >= 8 && (!codeSent || smsCode.length >= 4),
+                            enabled = SupabaseClient.isConfigured && !loading && phone.startsWith("+") && phone.count { it.isDigit() } >= 8 && (!codeSent || smsCode.length >= 4),
                             modifier = Modifier.fillMaxWidth().height(52.dp),
                             shape = RoundedCornerShape(16.dp)
                         ) { Text(if (loading) "Подождите…" else if (codeSent) "Подтвердить код" else "Получить SMS-код") }
@@ -219,6 +239,10 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit) {
                     if (status.isNotBlank()) {
                         Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     }
+                    TextButton(
+                        onClick = onContinueLocal,
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    ) { Text("Продолжить без аккаунта") }
                 }
             }
             Spacer(Modifier.height(18.dp))
