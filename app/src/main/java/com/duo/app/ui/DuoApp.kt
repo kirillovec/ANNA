@@ -73,6 +73,7 @@ fun DuoApp(
     var selected by remember { mutableStateOf(Tab.HOME) }
     var showPairing by remember { mutableStateOf(!pairInviteCode.isNullOrBlank()) }
     var showSettings by remember { mutableStateOf(false) }
+    var showPasswordRecovery by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val store = remember { LocalStore(context) }
     var authenticated by remember {
@@ -93,6 +94,7 @@ fun DuoApp(
                 val callbackData = Uri.parse("https://anna.local/?$fragment")
                 val access = callbackData.getQueryParameter("access_token")
                 val refresh = callbackData.getQueryParameter("refresh_token")
+                if (callbackData.getQueryParameter("type") == "recovery") showPasswordRecovery = true
                 if (!access.isNullOrBlank()) {
                     store.writeText("supabase_access_token", access)
                     if (!refresh.isNullOrBlank()) store.writeText("supabase_refresh_token", refresh)
@@ -108,6 +110,14 @@ fun DuoApp(
 
     if (SupabaseClient.isConfigured && !authenticated) {
         AuthScreen(store = store, onAuthenticated = { authenticated = true })
+        return
+    }
+
+    if (showPasswordRecovery) {
+        PasswordRecoveryScreen(
+            store = store,
+            onCompleted = { showPasswordRecovery = false; authenticated = true }
+        )
         return
     }
 
@@ -226,6 +236,59 @@ internal class LocalStore(context: Context) {
     }
 }
 
+
+
+@Composable
+private fun PasswordRecoveryScreen(store: LocalStore, onCompleted: () -> Unit) {
+    var password by remember { mutableStateOf("") }
+    var repeatPassword by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Spacer(Modifier.height(40.dp))
+        Text("Новый пароль", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("Придумайте новый пароль для вашего аккаунта «Анна».", color = muted)
+        OutlinedTextField(
+            value = password, onValueChange = { password = it },
+            modifier = Modifier.fillMaxWidth(), label = { Text("Новый пароль") },
+            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+            singleLine = true
+        )
+        OutlinedTextField(
+            value = repeatPassword, onValueChange = { repeatPassword = it },
+            modifier = Modifier.fillMaxWidth(), label = { Text("Повторите пароль") },
+            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+            singleLine = true
+        )
+        if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+        Button(
+            onClick = {
+                scope.launch {
+                    loading = true
+                    try {
+                        if (password.length < 8) throw IOException("Пароль должен содержать не менее 8 символов.")
+                        if (password != repeatPassword) throw IOException("Пароли не совпадают.")
+                        val token = store.readText("supabase_access_token")
+                        if (token.isBlank()) throw IOException("Ссылка восстановления истекла. Запросите письмо ещё раз.")
+                        SupabaseClient.updatePassword(password, token)
+                        status = "Пароль изменён. Теперь можно пользоваться приложением."
+                        store.writeText("supabase_refresh_token", "")
+                        onCompleted()
+                    } catch (error: Exception) {
+                        status = error.message ?: "Не удалось изменить пароль."
+                    } finally { loading = false }
+                }
+            },
+            enabled = !loading && password.length >= 8 && password == repeatPassword,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (loading) "Сохраняю…" else "Сохранить новый пароль") }
+    }
+}
 
 @Composable
 private fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
