@@ -146,7 +146,7 @@ fun DuoApp(
         bottomBar = {
             NavigationBar(containerColor = Color(0xFFFFFDFC)) {
                 val icons = listOf(Icons.Rounded.Home, Icons.Rounded.ChatBubble,
-                    Icons.Rounded.PhotoLibrary, Icons.Rounded.CalendarMonth, Icons.Rounded.Favorite, Icons.Rounded.SportsEsports)
+                    Icons.Rounded.MenuBook, Icons.Rounded.CalendarMonth, Icons.Rounded.Favorite, Icons.Rounded.SportsEsports)
                 Tab.values().forEachIndexed { index, tab ->
                     NavigationBarItem(
                         selected = selected == tab,
@@ -662,6 +662,7 @@ private fun DiaryScreen(store: LocalStore) {
     var month by remember { mutableStateOf(YearMonth.now()) }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     var entries by remember { mutableStateOf<List<DuoDiaryEntry>>(emptyList()) }
+    var diaryBitmaps by remember { mutableStateOf<Map<String, ImageBitmap>>(emptyMap()) }
     var note by remember { mutableStateOf("") }
     var selectedPhoto by remember { mutableStateOf<Uri?>(null) }
     var status by remember { mutableStateOf("") }
@@ -687,7 +688,19 @@ private fun DiaryScreen(store: LocalStore) {
 
     suspend fun refreshDiary() {
         if (pairId.isBlank()) return
-        entries = SupabaseClient.loadDiaryEntries(pairId, activeToken())
+        val token = activeToken()
+        entries = SupabaseClient.loadDiaryEntries(pairId, token)
+        val images = mutableMapOf<String, ImageBitmap>()
+        entries.forEach { entry ->
+            entry.photoPath?.let { path ->
+                runCatching {
+                    val bytes = SupabaseClient.downloadMemoryPhoto(path, token)
+                    val options = BitmapFactory.Options().apply { inSampleSize = 3 }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
+                }.getOrNull()?.let { images[entry.id] = it }
+            }
+        }
+        diaryBitmaps = images
     }
 
     LaunchedEffect(pairId) {
@@ -797,6 +810,16 @@ private fun DiaryScreen(store: LocalStore) {
                             val created = SupabaseClient.createDiaryEntry(pairId, userId,
                                 selectedDate.toString(), note.trim(), photoPath, token)
                             entries = (entries + created).sortedBy { it.entryDate }
+                            if (selectedPhoto != null && photoPath != null) {
+                                val uri = selectedPhoto!!
+                                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                                if (bytes != null) {
+                                    val options = BitmapFactory.Options().apply { inSampleSize = 3 }
+                                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()?.let { bitmap ->
+                                        diaryBitmaps = diaryBitmaps + (created.id to bitmap)
+                                    }
+                                }
+                            }
                             note = ""
                             selectedPhoto = null
                             status = "Запись за этот день сохранена для вас двоих."
@@ -820,8 +843,13 @@ private fun DiaryScreen(store: LocalStore) {
                             shape = RoundedCornerShape(16.dp)) {
                             Column(Modifier.fillMaxWidth().padding(14.dp)) {
                                 if (entry.body.isNotBlank()) Text(entry.body)
-                                if (!entry.photoPath.isNullOrBlank()) {
-                                    Text("📷 Фотография сохранена в закрытом хранилище пары", color = muted, fontSize = 11.sp)
+                                diaryBitmaps[entry.id]?.let { bitmap ->
+                                    Spacer(Modifier.height(8.dp))
+                                    Image(bitmap = bitmap, contentDescription = "Фото из дневника",
+                                        modifier = Modifier.fillMaxWidth().height(190.dp),
+                                        contentScale = ContentScale.Crop)
+                                } ?: if (!entry.photoPath.isNullOrBlank()) {
+                                    Text("📷 Фото сохранено, загрузите дневник повторно для просмотра", color = muted, fontSize = 11.sp)
                                 }
                                 Text("Добавлено: ${entry.createdAt.take(16).replace('T', ' ')}",
                                     color = muted, fontSize = 10.sp)
