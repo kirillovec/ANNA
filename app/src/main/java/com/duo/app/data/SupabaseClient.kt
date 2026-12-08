@@ -51,11 +51,41 @@ object SupabaseClient {
         get() = BuildConfig.SUPABASE_URL.isNotBlank() &&
             BuildConfig.SUPABASE_PUBLISHABLE_KEY.isNotBlank()
 
-    suspend fun signUp(email: String, password: String): DuoAuthSession =
-        authRequest("signup", JSONObject().put("email", email).put("password", password))
+    suspend fun signUp(email: String, password: String): DuoAuthSession {
+        val redirect = java.net.URLEncoder.encode("anna://auth/callback", "UTF-8")
+        return authRequest(
+            "signup?redirect_to=$redirect",
+            JSONObject().put("email", email).put("password", password)
+        )
+    }
 
     suspend fun signIn(email: String, password: String): DuoAuthSession =
         authRequest("token?grant_type=password", JSONObject().put("email", email).put("password", password))
+
+    fun googleOAuthUrl(): String {
+        if (!isConfigured) throw IOException("Supabase не настроен.")
+        val redirect = java.net.URLEncoder.encode("anna://auth/callback", "UTF-8")
+        val key = java.net.URLEncoder.encode(BuildConfig.SUPABASE_PUBLISHABLE_KEY, "UTF-8")
+        return "${BuildConfig.SUPABASE_URL.trimEnd('/')}/auth/v1/authorize?provider=google&redirect_to=$redirect&apikey=$key"
+    }
+
+    suspend fun requestPhoneOtp(phone: String) {
+        request("/auth/v1/otp", JSONObject().put("phone", phone).put("create_user", true), null)
+    }
+
+    suspend fun verifyPhoneOtp(phone: String, token: String): DuoAuthSession =
+        authRequest("verify", JSONObject().put("phone", phone).put("token", token).put("type", "sms"))
+
+    suspend fun requestPasswordReset(email: String) {
+        val redirect = java.net.URLEncoder.encode("anna://auth/callback", "UTF-8")
+        request("/auth/v1/recover?redirect_to=$redirect", JSONObject().put("email", email), null)
+    }
+
+    suspend fun getUserId(accessToken: String): String {
+        val user = JSONObject(getRequest("/auth/v1/user", accessToken))
+        return user.optString("id").takeIf { it.isNotBlank() }
+            ?: throw IOException("Supabase не вернул идентификатор пользователя.")
+    }
 
     suspend fun refreshSession(refreshToken: String): DuoAuthSession = refreshMutex.withLock {
         val now = System.currentTimeMillis()
@@ -125,6 +155,47 @@ object SupabaseClient {
             body = row.getString("body"),
             createdAt = row.getString("created_at")
         )
+    }
+
+    suspend fun uploadChatMedia(pairId: String, userId: String, fileName: String, mimeType: String, bytes: ByteArray, accessToken: String): String =
+        withContext(Dispatchers.IO) {
+            if (!isConfigured) throw IOException("Supabase не настроен.")
+            if (bytes.size > 20 * 1024 * 1024) throw IOException("Файл больше 20 МБ.")
+            if (!mimeType.startsWith("image/") && !mimeType.startsWith("video/")) throw IOException("Поддерживаются только фото и видео.")
+            val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            val objectPath = "$pairId/$userId/$safeName"
+            val endpoint = BuildConfig.SUPABASE_URL.trimEnd('/') + "/storage/v1/object/duo-private/$objectPath"
+            val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 20_000
+                readTimeout = 45_000
+                doOutput = true
+                setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                setRequestProperty("Authorization", "Bearer $accessToken")
+                setRequestProperty("Content-Type", mimeType)
+                setRequestProperty("x-upsert", "false")
+            }
+            try {
+                connection.outputStream.use { it.write(bytes) }
+                val status = connection.responseCode
+                if (status !in 200..299) {
+                    val response = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    throw IOException(runCatching { JSONObject(response).optString("message") }.getOrDefault("Ошибка загрузки файла: HTTP $status"))
+                }
+                objectPath
+            } finally { connection.disconnect() }
+        }
+
+    suspend fun createSignedMediaUrl(objectPath: String, accessToken: String): String {
+        val raw = request(
+            "/storage/v1/object/sign/duo-private/$objectPath",
+            JSONObject().put("expiresIn", 600),
+            accessToken
+        )
+        val signedPath = JSONObject(raw).optString("signedURL")
+        if (signedPath.isBlank()) throw IOException("Сервер не вернул ссылку на файл.")
+        return if (signedPath.startsWith("http")) signedPath
+        else BuildConfig.SUPABASE_URL.trimEnd('/') + "/storage/v1" + signedPath
     }
 
     suspend fun uploadMemoryPhoto(pairId: String, userId: String, fileName: String, mimeType: String, bytes: ByteArray, accessToken: String): String =

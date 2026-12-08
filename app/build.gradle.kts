@@ -10,8 +10,8 @@ android {
         applicationId = "com.duo.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.6.0"
+        versionCode = 8
+        versionName = "0.8.0"
         val supabaseUrl = providers.gradleProperty("SUPABASE_URL").orNull.orEmpty()
         val supabaseKey = providers.gradleProperty("SUPABASE_PUBLISHABLE_KEY").orNull.orEmpty()
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")

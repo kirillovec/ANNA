@@ -11,6 +11,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import android.net.Uri
 import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -48,22 +49,60 @@ import androidx.security.crypto.MasterKey
 
 private enum class Tab(val title: String) {
     HOME("Главная"), CHAT("Чат"), MEMORIES("Наш мир"),
-    PLANS("Наша жизнь"), CLOSER("Ближе")
+    PLANS("Наша жизнь"), CLOSER("Ближе"), GAMES("Игры")
 }
 
-private val panel = Color(0xFF211C2B)
-private val muted = Color(0xFFAAA3B7)
+private val panel = Color(0xFFFFE7E1)
+private val muted = Color(0xFF817579)
 
 @Composable
-fun DuoApp() {
+fun DuoApp(
+    oauthCallback: Uri? = null,
+    onOAuthCallbackConsumed: () -> Unit = {}
+) {
     var selected by remember { mutableStateOf(Tab.HOME) }
     var showPairing by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val store = remember { LocalStore(context) }
+    var authenticated by remember {
+        mutableStateOf(
+            store.readText("supabase_access_token").isNotBlank() ||
+                store.readText("supabase_refresh_token").isNotBlank()
+        )
+    }
+
+    LaunchedEffect(oauthCallback) {
+        if (oauthCallback != null) {
+            val fragment = oauthCallback.fragment.orEmpty()
+            if (fragment.isNotBlank()) {
+                val callbackData = Uri.parse("https://anna.local/?$fragment")
+                val access = callbackData.getQueryParameter("access_token")
+                val refresh = callbackData.getQueryParameter("refresh_token")
+                if (!access.isNullOrBlank()) {
+                    store.writeText("supabase_access_token", access)
+                    if (!refresh.isNullOrBlank()) store.writeText("supabase_refresh_token", refresh)
+                    runCatching { SupabaseClient.getUserId(access) }.getOrNull()?.let {
+                        store.writeText("supabase_user_id", it)
+                    }
+                    authenticated = true
+                }
+            }
+            onOAuthCallbackConsumed()
+        }
+    }
+
+    if (SupabaseClient.isConfigured && !authenticated) {
+        AuthScreen(store = store, onAuthenticated = { authenticated = true })
+        return
+    }
 
     if (showPairing) {
-        PairingScreen(store = store, onBack = { showPairing = false })
+        PairingScreen(
+            store = store,
+            onBack = { showPairing = false },
+            onSignedOut = { authenticated = false; showPairing = false }
+        )
         return
     }
     if (showSettings) {
@@ -74,9 +113,9 @@ fun DuoApp() {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            NavigationBar(containerColor = Color(0xFF17141E)) {
+            NavigationBar(containerColor = Color(0xFFFFFDFC)) {
                 val icons = listOf(Icons.Rounded.Home, Icons.Rounded.ChatBubble,
-                    Icons.Rounded.PhotoLibrary, Icons.Rounded.CalendarMonth, Icons.Rounded.Favorite)
+                    Icons.Rounded.PhotoLibrary, Icons.Rounded.CalendarMonth, Icons.Rounded.Favorite, Icons.Rounded.SportsEsports)
                 Tab.values().forEachIndexed { index, tab ->
                     NavigationBarItem(
                         selected = selected == tab,
@@ -103,6 +142,7 @@ fun DuoApp() {
                 Tab.MEMORIES -> MemoriesScreen(store)
                 Tab.PLANS -> PlansScreen(store)
                 Tab.CLOSER -> CloserScreen(store)
+                Tab.GAMES -> CoupleGamesScreen(store)
             }
         }
     }
@@ -132,7 +172,7 @@ internal class LocalStore(context: Context) {
         val legacy = appContext.getSharedPreferences("duo_local_v1", Context.MODE_PRIVATE)
         if (prefs.getBoolean("legacy_migrated", false)) return
         val editor = prefs.edit()
-        listOf("messages", "memories", "tasks", "shopping", "events", "expenses", "mood", "wishes", "answers").forEach { key ->
+        listOf("messages", "memories", "tasks", "shopping", "events", "expenses", "mood", "wishes", "answers", "game_answers").forEach { key ->
             if (!prefs.contains(key)) legacy.getString(key, null)?.let { editor.putString(key, it) }
         }
         val migrationSaved = editor.putBoolean("legacy_migrated", true).commit()
@@ -160,10 +200,10 @@ internal class LocalStore(context: Context) {
     }
 
     fun exportData(): String = JSONObject().apply {
-        listOf("messages", "memories", "tasks", "shopping", "events", "expenses", "mood", "wishes", "answers").forEach { key ->
+        listOf("messages", "memories", "tasks", "shopping", "events", "expenses", "mood", "wishes", "answers", "game_answers").forEach { key ->
             put(key, JSONArray(read(key)))
         }
-        put("format", "duo-local-export-v1")
+        put("format", "duo-local-export-v2")
     }.toString(2)
 
     fun clearAll() {
@@ -201,7 +241,7 @@ private fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
                     putExtra(Intent.EXTRA_SUBJECT, "Резервная копия DUO")
                     putExtra(Intent.EXTRA_TEXT, store.exportData())
                 }
-                context.startActivity(Intent.createChooser(share, "Экспорт данных DUO"))
+                context.startActivity(Intent.createChooser(share, "Экспорт данных Анны"))
             },
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -226,8 +266,8 @@ private fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Удалить все данные DUO?") },
-            text = { Text("Будут удалены локальные сообщения, воспоминания, задачи, покупки, события, расходы, настроение, желания, ответы и сохранённые токены входа. Это действие нельзя отменить.") },
+            title = { Text("Удалить все данные Анны?") },
+            text = { Text("Будут удалены локальные сообщения, воспоминания, задачи, покупки, события, расходы, настроение, желания, ответы, игровые ответы и сохранённые токены входа. Это действие нельзя отменить.") },
             confirmButton = {
                 TextButton(onClick = {
                     store.clearAll()
@@ -251,7 +291,7 @@ private fun HomeScreen(onPair: () -> Unit, onSettings: () -> Unit, pairConnected
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("DUO", color = MaterialTheme.colorScheme.primary,
+                Text("АННА", color = MaterialTheme.colorScheme.primary,
                     fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = onSettings) {
@@ -263,10 +303,10 @@ private fun HomeScreen(onPair: () -> Unit, onSettings: () -> Unit, pairConnected
             Text("Место, которое принадлежит только вам двоим.", color = muted, fontSize = 14.sp)
         }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF282139)),
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEAE5)),
                 shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(20.dp)) {
-                    Text("ВАШЕ ПРОСТРАНСТВО", color = Color(0xFFC9B7FF), fontSize = 11.sp, letterSpacing = 2.sp)
+                    Text("ВАШЕ ПРОСТРАНСТВО", color = Color(0xFFD66F75), fontSize = 11.sp, letterSpacing = 2.sp)
                     Spacer(Modifier.height(12.dp))
                     Text(
                         if (pairConnected) "Ваше пространство подключено" else "Создайте ваше пространство вдвоём",
@@ -275,7 +315,7 @@ private fun HomeScreen(onPair: () -> Unit, onSettings: () -> Unit, pairConnected
                     Text(
                         if (pairConnected) "Приглашение принято. Следующий этап — синхронизация общих данных."
                         else "Войдите или зарегистрируйтесь, чтобы создать приглашение для второго участника.",
-                        color = Color(0xFFD0C9DC), fontSize = 13.sp
+                        color = Color(0xFF786B70), fontSize = 13.sp
                     )
                     Spacer(Modifier.height(14.dp))
                     OutlinedButton(onClick = onPair, modifier = Modifier.fillMaxWidth()) {
@@ -306,6 +346,7 @@ private fun SectionCard(title: String, subtitle: String, icon: androidx.compose.
 
 @Composable
 private fun ChatScreen(store: LocalStore) {
+    val context = LocalContext.current
     var localMessages by remember { mutableStateOf(store.read("messages")) }
     var remoteMessages by remember { mutableStateOf<List<DuoMessage>>(emptyList()) }
     var draft by remember { mutableStateOf("") }
@@ -314,7 +355,6 @@ private fun ChatScreen(store: LocalStore) {
     val pairId = store.readText("supabase_pair_id")
     val userId = store.readText("supabase_user_id")
     val scope = rememberCoroutineScope()
-
     suspend fun activeToken(): String {
         val refresh = store.readText("supabase_refresh_token")
         if (refresh.isNotBlank()) {
@@ -326,6 +366,41 @@ private fun ChatScreen(store: LocalStore) {
         return store.readText("supabase_access_token")
     }
 
+
+    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                loading = true
+                try {
+                    if (pairId.isBlank() || userId.isBlank()) throw IOException("Сначала подключите второго участника.")
+                    val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                    if (!mime.startsWith("image/") && !mime.startsWith("video/")) throw IOException("Можно отправлять только фото и видео.")
+                    if (mime.startsWith("video/")) {
+                        val durationMs = MediaMetadataRetriever().let { retriever ->
+                            try {
+                                retriever.setDataSource(context, uri)
+                                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                            } finally { retriever.release() }
+                        }
+                        if (durationMs <= 0L || durationMs > 60_000L) throw IOException("Можно отправлять видео длительностью до 60 секунд.")
+                    }
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IOException("Не удалось прочитать выбранный файл.")
+                    if (bytes.size > 20 * 1024 * 1024) throw IOException("Файл больше 20 МБ. Выберите более короткое видео.")
+                    val extension = when (mime) { "video/quicktime" -> ".mov"; "video/webm" -> ".webm"; "video/3gpp" -> ".3gp"; else -> if (mime.startsWith("video/")) ".mp4" else ".jpg" }
+                    val name = "chat-${UUID.randomUUID()}$extension"
+                    val path = SupabaseClient.uploadChatMedia(pairId, userId, name, mime, bytes, activeToken())
+                    val label = if (mime.startsWith("video/")) "Видео" else "Фото"
+                    val body = "[[ANNA_MEDIA]]$path|$mime|$label"
+                    val sent = SupabaseClient.sendMessage(pairId, userId, body, activeToken())
+                    remoteMessages = (remoteMessages + sent).distinctBy { it.id }.sortedBy { it.createdAt }
+                    syncStatus = "$label отправлено в защищённый чат."
+                } catch (error: Exception) {
+                    syncStatus = error.message ?: "Не удалось отправить файл."
+                } finally { loading = false }
+            }
+        }
+    }
     suspend fun refreshMessages() {
         if (pairId.isBlank()) {
             syncStatus = "Сначала подключите второго участника."
@@ -389,11 +464,26 @@ private fun ChatScreen(store: LocalStore) {
                         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
                     ) {
                         Surface(
-                            color = if (mine) panel else Color(0xFF302A3A),
+                            color = if (mine) panel else Color(0xFFF0EAF7),
                             shape = RoundedCornerShape(18.dp)
                         ) {
                             Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                                Text(message.body)
+                                if (message.body.startsWith("[[ANNA_MEDIA]]")) {
+                                    val parts = message.body.removePrefix("[[ANNA_MEDIA]]").split("|")
+                                    val path = parts.getOrNull(0).orEmpty()
+                                    val label = parts.getOrNull(2).orEmpty().ifBlank { "Медиафайл" }
+                                    Text("📎 $label")
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            try {
+                                                val signed = SupabaseClient.createSignedMediaUrl(path, activeToken())
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(signed)))
+                                            } catch (error: Exception) {
+                                                syncStatus = error.message ?: "Не удалось открыть файл."
+                                            }
+                                        }
+                                    }) { Text("Открыть файл") }
+                                } else Text(message.body)
                                 Text(if (mine) "Вы" else "Второй участник", color = muted, fontSize = 9.sp)
                             }
                         }
@@ -411,7 +501,11 @@ private fun ChatScreen(store: LocalStore) {
                 }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            IconButton(
+                onClick = { mediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+                enabled = !loading && pairId.isNotBlank()
+            ) { Icon(Icons.Rounded.AttachFile, contentDescription = "Прикрепить фото или короткое видео") }
             OutlinedTextField(
                 value = draft, onValueChange = { draft = it.take(1000) },
                 modifier = Modifier.weight(1f), placeholder = { Text("Сообщение…") },
