@@ -30,7 +30,7 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.MultiFormatWriter
 
 @Composable
-internal fun PairingScreen(store: LocalStore, onBack: () -> Unit) {
+internal fun PairingScreen(store: LocalStore, onBack: () -> Unit, onSignedOut: () -> Unit = {}) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var inviteCode by remember { mutableStateOf("") }
@@ -229,6 +229,8 @@ internal fun PairingScreen(store: LocalStore, onBack: () -> Unit) {
                                 qrBitmap = null
                                 status = "Вы вышли из аккаунта."
                                 loading = false
+                                onSignedOut()
+                                onBack()
                             }
                         }
                     }, enabled = !loading) {
