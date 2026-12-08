@@ -48,6 +48,8 @@ internal fun CoupleGamesScreen(store: LocalStore) {
     var answer by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var adultConfirmed by remember { mutableStateOf(store.readText("adult_content_confirmed") == "yes") }
+    var firstAdultConfirmed by remember { mutableStateOf(false) }
+    var secondAdultConfirmed by remember { mutableStateOf(false) }
     var showAdultNotice by remember { mutableStateOf(false) }
     var showRules by remember { mutableStateOf(false) }
     val deck = remember(category) { couplePrompts.filter { it.category == category } }
@@ -127,15 +129,27 @@ internal fun CoupleGamesScreen(store: LocalStore) {
         AlertDialog(
             onDismissRequest = { showAdultNotice = false },
             title = { Text("Раздел только для взрослых") },
-            text = { Text("Подтвердите, что оба участника совершеннолетние. Интимные вопросы добровольны: любой из вас может пропустить их, остановить игру или не отвечать. Обсуждайте желания и границы только при взаимном согласии.") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Каждый участник отдельно подтверждает совершеннолетие. Интимные вопросы добровольны: любой может пропустить их, остановить игру или не отвечать. Обсуждайте желания и границы только при взаимном согласии.")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = firstAdultConfirmed, onCheckedChange = { firstAdultConfirmed = it })
+                        Text("Участник 1: мне есть 18 лет")
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = secondAdultConfirmed, onCheckedChange = { secondAdultConfirmed = it })
+                        Text("Участник 2: мне есть 18 лет")
+                    }
+                }
+            },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(enabled = firstAdultConfirmed && secondAdultConfirmed, onClick = {
                     adultConfirmed = true
                     store.writeText("adult_content_confirmed", "yes")
                     category = "Близость 18+"
                     index = 0
                     showAdultNotice = false
-                }) { Text("Нам обоим 18+") }
+                }) { Text("Подтвердить обоим") }
             },
             dismissButton = { TextButton(onClick = { showAdultNotice = false }) { Text("Не сейчас") } }
         )
