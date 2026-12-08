@@ -254,14 +254,13 @@ object DuoOfflineQueue {
 
     suspend fun enqueuePhoto(
         context: Context,
+        ownerUserId: String,
         objectPath: String,
         mimeType: String,
         bytes: ByteArray
     ): Boolean = withContext(Dispatchers.IO) {
-        if (bytes.isEmpty() || bytes.size > 20 * 1024 * 1024) return@withContext false
+        if (ownerUserId.isBlank() || bytes.isEmpty() || bytes.size > 20 * 1024 * 1024) return@withContext false
         val appContext = context.applicationContext
-        val ownerUserId = LocalStore(appContext).readText("supabase_user_id")
-        if (ownerUserId.isBlank()) return@withContext false
         val dao = DuoOutboxDatabase.get(appContext).outbox()
         if (dao.queuedPhotoBytes() + bytes.size > 200L * 1024L * 1024L) return@withContext false
 
@@ -282,9 +281,8 @@ object DuoOfflineQueue {
         true
     }
 
-    suspend fun enqueueDelete(context: Context, path: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun enqueueDelete(context: Context, ownerUserId: String, path: String): Boolean = withContext(Dispatchers.IO) {
         val appContext = context.applicationContext
-        val ownerUserId = LocalStore(appContext).readText("supabase_user_id")
         if (ownerUserId.isBlank()) return@withContext false
 
         DuoOutboxDatabase.get(appContext).outbox().enqueue(
@@ -304,12 +302,12 @@ object DuoOfflineQueue {
 
     suspend fun enqueue(
         context: Context,
+        ownerUserId: String,
         path: String,
         payloadJson: String,
         preferHeader: String
     ): Boolean = withContext(Dispatchers.IO) {
         val appContext = context.applicationContext
-        val ownerUserId = LocalStore(appContext).readText("supabase_user_id")
         if (ownerUserId.isBlank()) return@withContext false
 
         DuoOutboxDatabase.get(appContext).outbox().enqueue(

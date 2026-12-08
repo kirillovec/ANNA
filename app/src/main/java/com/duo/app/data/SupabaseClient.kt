@@ -16,6 +16,7 @@ import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
+import java.util.Base64
 
 data class DuoAuthSession(
     val accessToken: String?,
@@ -229,6 +230,10 @@ object SupabaseClient {
     ): String {
         if (!isConfigured) throw IOException("Supabase не настроен.")
         if (bytes.size > 20 * 1024 * 1024) throw IOException("Фото больше 20 МБ.")
+        val tokenOwner = accessTokenUserId(accessToken)
+        if (!tokenOwner.isNullOrBlank() && tokenOwner != userId) {
+            throw IOException("Сессия не соответствует владельцу загружаемого файла.")
+        }
         val objectPath = "$pairId/$userId/$fileName"
         return try {
             uploadPhotoObject(objectPath, mimeType, bytes, accessToken, upsert = false)
@@ -237,7 +242,7 @@ object SupabaseClient {
             val retryable = error !is DuoHttpException ||
                 error.statusCode == 401 || error.statusCode == 429 || error.statusCode >= 500
             val queued = retryable && runCatching {
-                DuoOfflineQueue.enqueuePhoto(com.duo.app.DuoApplication.appContext, objectPath, mimeType, bytes)
+                DuoOfflineQueue.enqueuePhoto(com.duo.app.DuoApplication.appContext, accessTokenUserId(accessToken) ?: userId, objectPath, mimeType, bytes)
             }.getOrDefault(false)
             if (queued) objectPath else throw error
         }
@@ -251,6 +256,10 @@ object SupabaseClient {
             throw IOException("Поддерживаются только фото и видео.")
         }
         if (bytes.size > 20 * 1024 * 1024) throw IOException("Файл больше 20 МБ.")
+        val tokenOwner = accessTokenUserId(accessToken)
+        if (!tokenOwner.isNullOrBlank() && tokenOwner != userId) {
+            throw IOException("Сессия не соответствует владельцу загружаемого файла.")
+        }
         val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")
         val objectPath = "$pairId/$userId/$safeName"
         return try {
@@ -260,7 +269,7 @@ object SupabaseClient {
             val retryable = error !is DuoHttpException ||
                 error.statusCode == 401 || error.statusCode == 429 || error.statusCode >= 500
             val queued = retryable && runCatching {
-                DuoOfflineQueue.enqueuePhoto(com.duo.app.DuoApplication.appContext, objectPath, mimeType, bytes)
+                DuoOfflineQueue.enqueuePhoto(com.duo.app.DuoApplication.appContext, accessTokenUserId(accessToken) ?: userId, objectPath, mimeType, bytes)
             }.getOrDefault(false)
             if (queued) objectPath else throw error
         }
@@ -874,9 +883,22 @@ object SupabaseClient {
         deleteRequest(path, accessToken, queueOnNetworkFailure = false)
     }
 
+
+    private fun accessTokenUserId(accessToken: String?): String? {
+        val payload = accessToken?.split(".")?.getOrNull(1) ?: return null
+        return runCatching {
+            val decoded = Base64.getUrlDecoder().decode(payload)
+            JSONObject(String(decoded, Charsets.UTF_8)).optString("sub").takeIf { it.isNotBlank() }
+        }.getOrNull()
+    }
+
     private suspend fun deleteRequest(path: String, accessToken: String, queueOnNetworkFailure: Boolean): String =
         withContext(Dispatchers.IO) {
             if (!isConfigured) throw IOException("Supabase не настроен.")
+            val queueOwnerUserId = if (queueOnNetworkFailure) {
+                accessTokenUserId(accessToken)
+                    ?: LocalStore(com.duo.app.DuoApplication.appContext).readText("supabase_user_id")
+            } else ""
             val endpoint = BuildConfig.SUPABASE_URL.trimEnd('/') + path
             val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "DELETE"
@@ -905,6 +927,7 @@ object SupabaseClient {
                     val queued = runCatching {
                         DuoOfflineQueue.enqueueDelete(
                             com.duo.app.DuoApplication.appContext,
+                            queueOwnerUserId,
                             path
                         )
                     }.getOrDefault(false)
@@ -924,6 +947,10 @@ object SupabaseClient {
         queueOnNetworkFailure: Boolean = false
     ): String = withContext(Dispatchers.IO) {
             if (!isConfigured) throw IOException("Supabase не настроен. Добавьте URL и publishable key в настройки сборки.")
+            val queueOwnerUserId = if (queueOnNetworkFailure) {
+                accessTokenUserId(accessToken)
+                    ?: LocalStore(com.duo.app.DuoApplication.appContext).readText("supabase_user_id")
+            } else ""
             val endpoint = BuildConfig.SUPABASE_URL.trimEnd('/') + path
             val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
@@ -963,6 +990,7 @@ object SupabaseClient {
                     val queued = runCatching {
                         DuoOfflineQueue.enqueue(
                             com.duo.app.DuoApplication.appContext,
+                            queueOwnerUserId,
                             path,
                             body.toString(),
                             prefer.orEmpty()
