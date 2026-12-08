@@ -157,6 +157,47 @@ object SupabaseClient {
         )
     }
 
+    suspend fun uploadChatMedia(pairId: String, userId: String, fileName: String, mimeType: String, bytes: ByteArray, accessToken: String): String =
+        withContext(Dispatchers.IO) {
+            if (!isConfigured) throw IOException("Supabase не настроен.")
+            if (bytes.size > 20 * 1024 * 1024) throw IOException("Файл больше 20 МБ.")
+            if (!mimeType.startsWith("image/") && !mimeType.startsWith("video/")) throw IOException("Поддерживаются только фото и видео.")
+            val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            val objectPath = "$pairId/$userId/$safeName"
+            val endpoint = BuildConfig.SUPABASE_URL.trimEnd('/') + "/storage/v1/object/duo-private/$objectPath"
+            val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 20_000
+                readTimeout = 45_000
+                doOutput = true
+                setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                setRequestProperty("Authorization", "Bearer $accessToken")
+                setRequestProperty("Content-Type", mimeType)
+                setRequestProperty("x-upsert", "false")
+            }
+            try {
+                connection.outputStream.use { it.write(bytes) }
+                val status = connection.responseCode
+                if (status !in 200..299) {
+                    val response = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    throw IOException(runCatching { JSONObject(response).optString("message") }.getOrDefault("Ошибка загрузки файла: HTTP $status"))
+                }
+                objectPath
+            } finally { connection.disconnect() }
+        }
+
+    suspend fun createSignedMediaUrl(objectPath: String, accessToken: String): String {
+        val raw = request(
+            "/storage/v1/object/sign/duo-private/$objectPath",
+            JSONObject().put("expiresIn", 600),
+            accessToken
+        )
+        val signedPath = JSONObject(raw).optString("signedURL")
+        if (signedPath.isBlank()) throw IOException("Сервер не вернул ссылку на файл.")
+        return if (signedPath.startsWith("http")) signedPath
+        else BuildConfig.SUPABASE_URL.trimEnd('/') + signedPath
+    }
+
     suspend fun uploadMemoryPhoto(pairId: String, userId: String, fileName: String, mimeType: String, bytes: ByteArray, accessToken: String): String =
         withContext(Dispatchers.IO) {
             if (!isConfigured) throw IOException("Supabase не настроен.")
