@@ -10,6 +10,7 @@ import net.sqlcipher.database.SQLiteDatabase
 import net.sqlcipher.database.SupportFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -206,6 +207,25 @@ class DuoOutboxWorkerSafetyTest {
         assertFalse(DuoOutboxWorkerPolicy.requiresInteractiveSignIn(null))
     }
 
+
+    @Test
+    fun cachedResponsesRemainScopedToTheRequestingAccount() = runBlocking {
+        withCacheDatabase("duo-cache-owner-test.db") { dao ->
+            dao.put(
+                CachedDuoResponse(
+                    cacheKey = "tasks:pair-a",
+                    ownerUserId = "user-a",
+                    pairId = "pair-a",
+                    payloadJson = "[{}]",
+                    cachedAtMillis = 1L
+                )
+            )
+
+            assertNull(dao.get("tasks:pair-a", "user-b", "pair-a"))
+            assertEquals("[{}]", dao.get("tasks:pair-a", "user-a", "pair-a"))
+        }
+    }
+
     private suspend fun withDatabase(name: String, block: suspend (DuoOutboxDao) -> Unit) {
         context.deleteDatabase(name)
         SQLiteDatabase.loadLibs(context)
@@ -215,6 +235,22 @@ class DuoOutboxWorkerSafetyTest {
             .build()
         try {
             block(db.outbox())
+        } finally {
+            db.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+
+    private suspend fun withCacheDatabase(name: String, block: suspend (DuoCacheDao) -> Unit) {
+        context.deleteDatabase(name)
+        SQLiteDatabase.loadLibs(context)
+        val db = Room.databaseBuilder(context, DuoOutboxDatabase::class.java, name)
+            .openHelperFactory(SupportFactory(SQLiteDatabase.getBytes("cache-owner-test".toCharArray())))
+            .addMigrations(DuoOutboxDatabase.MIGRATION_1_2, DuoOutboxDatabase.MIGRATION_2_3)
+            .build()
+        try {
+            block(db.cache())
         } finally {
             db.close()
             context.deleteDatabase(name)

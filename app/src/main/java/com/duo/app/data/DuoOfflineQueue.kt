@@ -207,12 +207,16 @@ object DuoOfflineQueue {
         }
     }
 
-    suspend fun cacheResponse(context: Context, cacheKey: String, pairId: String, payloadJson: String) {
+    suspend fun cacheResponse(
+        context: Context,
+        ownerUserId: String,
+        cacheKey: String,
+        pairId: String,
+        payloadJson: String
+    ) {
         withContext(Dispatchers.IO) {
-            if (payloadJson.toByteArray(Charsets.UTF_8).size > 5 * 1024 * 1024) return@withContext
+            if (ownerUserId.isBlank() || payloadJson.toByteArray(Charsets.UTF_8).size > 5 * 1024 * 1024) return@withContext
             val appContext = context.applicationContext
-            val ownerUserId = LocalStore(appContext).readText("supabase_user_id")
-            if (ownerUserId.isBlank()) return@withContext
             DuoOutboxDatabase.get(appContext).cache().put(
                 CachedDuoResponse(
                     cacheKey = cacheKey,
@@ -225,13 +229,15 @@ object DuoOfflineQueue {
         }
     }
 
-    suspend fun readCachedResponse(context: Context, cacheKey: String, pairId: String): String? =
-        withContext(Dispatchers.IO) {
-            val appContext = context.applicationContext
-            val ownerUserId = LocalStore(appContext).readText("supabase_user_id")
-            if (ownerUserId.isBlank()) return@withContext null
-            DuoOutboxDatabase.get(appContext).cache().get(cacheKey, ownerUserId, pairId)
-        }
+    suspend fun readCachedResponse(
+        context: Context,
+        ownerUserId: String,
+        cacheKey: String,
+        pairId: String
+    ): String? = withContext(Dispatchers.IO) {
+        if (ownerUserId.isBlank()) return@withContext null
+        DuoOutboxDatabase.get(context.applicationContext).cache().get(cacheKey, ownerUserId, pairId)
+    }
 
     suspend fun pendingDeleteIds(context: Context, table: String): Set<String> =
         withContext(Dispatchers.IO) {

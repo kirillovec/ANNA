@@ -852,12 +852,18 @@ object SupabaseClient {
         }
 
     private suspend fun getCachedRequest(pairId: String, collection: String, path: String, accessToken: String): String {
+        val appContext = com.duo.app.DuoApplication.appContext
+        // Capture the identity from the request token before the network call so
+        // a late response cannot be cached under a newly signed-in account.
+        val ownerUserId = accessTokenUserId(accessToken)
+            ?: LocalStore(appContext).readText("supabase_user_id")
         val cacheKey = "$collection:$pairId"
         return try {
             getRequest(path, accessToken).also { response ->
                 runCatching {
                     DuoOfflineQueue.cacheResponse(
-                        com.duo.app.DuoApplication.appContext,
+                        appContext,
+                        ownerUserId,
                         cacheKey,
                         pairId,
                         response
@@ -868,7 +874,8 @@ object SupabaseClient {
             if (error.statusCode in 400..499 && error.statusCode != 429) throw error
             runCatching {
                 DuoOfflineQueue.readCachedResponse(
-                    com.duo.app.DuoApplication.appContext,
+                    appContext,
+                    ownerUserId,
                     cacheKey,
                     pairId
                 )
@@ -876,7 +883,8 @@ object SupabaseClient {
         } catch (error: IOException) {
             runCatching {
                 DuoOfflineQueue.readCachedResponse(
-                    com.duo.app.DuoApplication.appContext,
+                    appContext,
+                    ownerUserId,
                     cacheKey,
                     pairId
                 )
