@@ -76,6 +76,7 @@ fun DuoApp(
     var showPasswordRecovery by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val store = remember { LocalStore(context) }
+    var localMode by remember { mutableStateOf(false) }
     var authenticated by remember {
         mutableStateOf(
             store.readText("supabase_access_token").isNotBlank() ||
@@ -110,8 +111,8 @@ fun DuoApp(
         }
     }
 
-    if (SupabaseClient.isConfigured && !authenticated) {
-        AuthScreen(store = store, onAuthenticated = { authenticated = true })
+    if (!authenticated && !localMode) {
+        AuthScreen(store = store, onAuthenticated = { authenticated = true }, onContinueLocal = { localMode = true })
         return
     }
 
