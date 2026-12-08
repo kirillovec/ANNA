@@ -60,7 +60,6 @@ jobs:
         run: |
           TABLE_BODY="$(curl -sS --max-time 20 \
             -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
-            -H "Authorization: Bearer $SUPABASE_PUBLISHABLE_KEY" \
             "$SUPABASE_URL/rest/v1/duo_pairs?select=id&limit=0" || true)"
           if echo "$TABLE_BODY" | grep -q "PGRST205"; then
             echo "::warning::Supabase table public.duo_pairs is missing. Apply migrations 0001-0009."
