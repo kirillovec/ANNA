@@ -57,6 +57,31 @@ object SupabaseClient {
     suspend fun signIn(email: String, password: String): DuoAuthSession =
         authRequest("token?grant_type=password", JSONObject().put("email", email).put("password", password))
 
+    fun googleOAuthUrl(): String {
+        if (!isConfigured) throw IOException("Supabase не настроен.")
+        val redirect = java.net.URLEncoder.encode("anna://auth/callback", "UTF-8")
+        val key = java.net.URLEncoder.encode(BuildConfig.SUPABASE_PUBLISHABLE_KEY, "UTF-8")
+        return "${BuildConfig.SUPABASE_URL.trimEnd('/')}/auth/v1/authorize?provider=google&redirect_to=$redirect&apikey=$key"
+    }
+
+    suspend fun requestPhoneOtp(phone: String) {
+        request("/auth/v1/otp", JSONObject().put("phone", phone).put("create_user", true), null)
+    }
+
+    suspend fun verifyPhoneOtp(phone: String, token: String): DuoAuthSession =
+        authRequest("verify", JSONObject().put("phone", phone).put("token", token).put("type", "sms"))
+
+    suspend fun requestPasswordReset(email: String) {
+        val redirect = java.net.URLEncoder.encode("anna://auth/callback", "UTF-8")
+        request("/auth/v1/recover?redirect_to=$redirect", JSONObject().put("email", email), null)
+    }
+
+    suspend fun getUserId(accessToken: String): String {
+        val user = JSONObject(getRequest("/auth/v1/user", accessToken))
+        return user.optString("id").takeIf { it.isNotBlank() }
+            ?: throw IOException("Supabase не вернул идентификатор пользователя.")
+    }
+
     suspend fun refreshSession(refreshToken: String): DuoAuthSession = refreshMutex.withLock {
         val now = System.currentTimeMillis()
         if (refreshToken == lastRefreshInput && now - lastRefreshAtMs < 10_000L) {
