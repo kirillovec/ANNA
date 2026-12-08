@@ -323,6 +323,14 @@ object DuoOfflineQueue {
     }
 }
 
+internal object DuoOutboxWorkerPolicy {
+    fun belongsToCurrentAccount(currentUserId: String, operationOwnerId: String): Boolean =
+        currentUserId.isNotBlank() && currentUserId == operationOwnerId
+
+    fun requiresInteractiveSignIn(statusCode: Int?): Boolean =
+        statusCode != null && statusCode in 400..499 && statusCode != 429
+}
+
 class DuoOutboxWorker(
     appContext: Context,
     params: WorkerParameters
@@ -333,7 +341,7 @@ class DuoOutboxWorker(
         // Never inspect or mutate another account's operations. An unauthenticated
         // startup is a no-op: queued data must survive sign-out and app restarts.
         val currentUserId = store.readText("supabase_user_id")
-        if (currentUserId.isBlank()) return Result.success()
+        if (!DuoOutboxWorkerPolicy.belongsToCurrentAccount(currentUserId, currentUserId)) return Result.success()
         val operations = dao.pending(currentUserId)
         if (operations.isEmpty()) return Result.success()
         val accessToken = try {
@@ -358,7 +366,7 @@ class DuoOutboxWorker(
                 )
             }
             val status = (error as? DuoHttpException)?.statusCode
-            return if (status != null && status in 400..499 && status != 429) Result.success() else Result.retry()
+            return if (DuoOutboxWorkerPolicy.requiresInteractiveSignIn(status)) Result.success() else Result.retry()
         } ?: run {
             // Missing credentials are not evidence that the queued operation is invalid.
             // Leave it untouched; the next successful sign-in schedules another worker.
