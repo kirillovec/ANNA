@@ -120,6 +120,16 @@ jobs:
           PR_APK_CERT="$("$APKSIGNER" verify --print-certs "$PR_APK" | awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
           MAIN_AAB_CERT="$(keytool -printcert -jarfile "$MAIN_AAB" | sed -n 's/^ *SHA256: //p' | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
           PR_AAB_CERT="$(keytool -printcert -jarfile "$PR_AAB" | sed -n 's/^ *SHA256: //p' | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          echo "Main APK certificate SHA-256: $MAIN_APK_CERT"
+          echo "PR APK certificate SHA-256: $PR_APK_CERT"
+          echo "Main AAB certificate SHA-256: $MAIN_AAB_CERT"
+          echo "PR AAB certificate SHA-256: $PR_AAB_CERT"
+          echo "Main APK metadata: $("$AAPT" dump badging "$MAIN_APK" | grep -m1 "^package:")"
+          echo "PR APK metadata: $("$AAPT" dump badging "$PR_APK" | grep -m1 "^package:")"
+          echo "Main AAB certificate details:"
+          keytool -printcert -jarfile "$MAIN_AAB" | grep -E 'SHA256|SHA-256|SHA256:'
+          echo "PR AAB certificate details:"
+          keytool -printcert -jarfile "$PR_AAB" | grep -E 'SHA256|SHA-256|SHA256:'
           for value in "$MAIN_APK_CERT" "$PR_APK_CERT" "$MAIN_AAB_CERT" "$PR_AAB_CERT"; do
             test -n "$value"
           done
