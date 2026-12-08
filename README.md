@@ -1,12 +1,12 @@
 # ANNA — Android app for two
 
-A private, Android-first shared space for two people. Built with Kotlin and Jetpack Compose, with a dark premium visual direction.
+A private, Android-first shared space for two people. Built with Kotlin and Jetpack Compose, with a warm, positive light visual direction.
 
 ## Included in this repository
 
 - Five-section app shell: Home, Chat, Memories, Shared Life, and Closer.
 - Encrypted local-first storage for chat fallback, memories, tasks, shopping, mood and wishes.
-- Supabase email registration/login, one-time pair invitations with a QR code, and initial REST sync for chat, memories, tasks, shopping, mood and wishes when the backend is configured.
+- Supabase email/password, Google OAuth and phone SMS OTP authentication, one-time pair invitations with a QR code, and initial REST sync for chat, memories, tasks, shopping, mood and wishes when the backend is configured.
 - Encrypted local storage using AndroidX Security Crypto / Android Keystore, including migration from the earlier plaintext local store.
 - Settings screen with text export and confirmed local-data deletion.
 - Pairing flow with real Supabase authentication and invitation RPCs; it never generates fake invitation codes.
@@ -14,7 +14,7 @@ A private, Android-first shared space for two people. Built with Kotlin and Jetp
 
 ## Current limitations
 
-Version 0.6.0 is a local-first MVP, not a finished production app. Local records and auth tokens are encrypted on-device. Supabase email registration/login, pair invitations with QR display, and basic shared operations for chat, memories, tasks, shopping, mood, wishes, calendar events and expenses are wired in the Android client. They require a provisioned Supabase project, applied migrations, and the two public client settings as GitHub Actions secrets. Chat and list refresh is manual; realtime subscriptions and automatic offline retry are not implemented. Photo selection and private Supabase Storage upload/download are implemented in the client but require a configured backend. Relationship games, realtime subscriptions, automatic offline retry, and push notifications remain unimplemented.
+Version 0.7.0 is a local-first MVP, not a finished production app. Local records and auth tokens are encrypted on-device. Supabase email/password, Google OAuth and phone SMS OTP authentication, pair invitations with QR display, and basic shared operations for chat, memories, tasks, shopping, mood, wishes, calendar events and expenses are wired in the Android client. They require a provisioned Supabase project, applied migrations, and the two public client settings as GitHub Actions secrets. Chat and list refresh is manual; realtime subscriptions and automatic offline retry are not implemented. Photo selection and private Supabase Storage upload/download are implemented in the client but require a configured backend. Relationship games, realtime subscriptions, automatic offline retry, and push notifications remain unimplemented.
 
 ## Build
 
