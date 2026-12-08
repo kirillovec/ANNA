@@ -331,8 +331,12 @@ internal object DuoOutboxWorkerPolicy {
     fun belongsToCurrentAccount(currentUserId: String, operationOwnerId: String): Boolean =
         hasSignedInAccount(currentUserId) && currentUserId == operationOwnerId
 
+    fun isRetryable(statusCode: Int?): Boolean =
+        statusCode == null || statusCode == 408 || statusCode == 425 ||
+            statusCode == 429 || statusCode in 500..599
+
     fun requiresInteractiveSignIn(statusCode: Int?): Boolean =
-        statusCode != null && statusCode in 400..499 && statusCode !in setOf(408, 425, 429)
+        statusCode != null && statusCode in 400..499 && !isRetryable(statusCode)
 }
 
 internal interface DuoOutboxWorkerEnvironment {
@@ -403,17 +407,15 @@ internal class DuoOutboxSyncEngine(
                 environment.replay(operation, accessToken)
                 dao.remove(operation.operationId)
             } catch (error: DuoHttpException) {
-                val permanent = error.statusCode != 401 &&
-                    error.statusCode != 429 && error.statusCode < 500
+                val retryable = DuoOutboxWorkerPolicy.isRetryable(error.statusCode)
+                val permanent = !retryable && error.statusCode != 401
                 dao.recordFailure(
                     operation.operationId,
                     error.message ?: "HTTP ${error.statusCode}",
                     permanent = permanent
                 )
                 if (error.statusCode == 401) return DuoOutboxWorkerOutcome.SUCCESS
-                if (error.statusCode == 429 || error.statusCode >= 500) {
-                    return DuoOutboxWorkerOutcome.RETRY
-                }
+                if (retryable) return DuoOutboxWorkerOutcome.RETRY
             } catch (error: Exception) {
                 dao.recordFailure(
                     operation.operationId,

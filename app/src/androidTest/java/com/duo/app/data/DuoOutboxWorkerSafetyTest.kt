@@ -148,6 +148,28 @@ class DuoOutboxWorkerSafetyTest {
         }
     }
 
+
+    @Test
+    fun transientReplayTimeoutReturnsRetryAndRetainsOperation() = runBlocking {
+        withDatabase("duo-outbox-replay-timeout-test.db") { dao ->
+            dao.enqueue(operation("user-a", "retry-after-timeout"))
+            val environment = FakeEnvironment(
+                userId = "user-a",
+                replayFailure = DuoHttpException(408, "Request timed out")
+            )
+
+            val outcome = DuoOutboxSyncEngine(dao, environment).run()
+            val retained = dao.pending("user-a").single()
+            assertEquals(DuoOutboxWorkerOutcome.RETRY, outcome)
+            assertEquals(1, retained.attempts)
+            assertFalse(retained.isPermanentFailure)
+
+            environment.replayFailure = null
+            assertEquals(DuoOutboxWorkerOutcome.SUCCESS, DuoOutboxSyncEngine(dao, environment).run())
+            assertTrue(dao.pending("user-a").isEmpty())
+        }
+    }
+
     @Test
     fun workerPolicyRecognizesAccountAndAuthenticationBoundaries() {
         assertFalse(DuoOutboxWorkerPolicy.hasSignedInAccount(""))
