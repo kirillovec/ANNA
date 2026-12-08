@@ -132,6 +132,23 @@ class DuoOutboxWorkerSafetyTest {
     }
 
     @Test
+    fun accountSwitchDuringRefreshStopsReplay() = runBlocking {
+        withDatabase("duo-outbox-refresh-race-test.db") { dao ->
+            dao.enqueue(operation("user-a", "owned-by-a"))
+            val environment = FakeEnvironment(
+                userId = "user-a",
+                refreshTokenValue = "refresh",
+                switchUserIdAfterRefresh = "user-b"
+            )
+
+            val outcome = DuoOutboxSyncEngine(dao, environment).run()
+            assertEquals(DuoOutboxWorkerOutcome.SUCCESS, outcome)
+            assertTrue(environment.replayed.isEmpty())
+            assertEquals(0, dao.pending("user-a").single().attempts)
+        }
+    }
+
+    @Test
     fun workerPolicyRecognizesAccountAndAuthenticationBoundaries() {
         assertFalse(DuoOutboxWorkerPolicy.hasSignedInAccount(""))
         assertTrue(DuoOutboxWorkerPolicy.hasSignedInAccount("user-a"))
@@ -176,7 +193,8 @@ class DuoOutboxWorkerSafetyTest {
         private var accessTokenValue: String = "test-access-token",
         var refreshFailure: Exception? = null,
         var replayFailure: Exception? = null,
-        private var sessionUserId: String? = userId
+        private var sessionUserId: String? = userId,
+        private var switchUserIdAfterRefresh: String? = null
     ) : DuoOutboxWorkerEnvironment {
         val replayed = mutableListOf<String>()
 
@@ -192,6 +210,7 @@ class DuoOutboxWorkerSafetyTest {
 
         override suspend fun refreshSession(refreshToken: String): DuoAuthSession {
             refreshFailure?.let { throw it }
+            switchUserIdAfterRefresh?.let { userId = it }
             return DuoAuthSession("refreshed-access-token", "rotated-refresh-token", sessionUserId)
         }
 
