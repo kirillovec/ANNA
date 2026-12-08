@@ -385,8 +385,6 @@ internal class DuoOutboxSyncEngine(
             environment.accessToken().takeIf { it.isNotBlank() }
         } catch (error: CancellationException) {
             throw error
-        } catch (cancelled: CancellationException) {
-            throw cancelled
         } catch (error: Exception) {
             operations.forEach {
                 dao.recordFailure(
