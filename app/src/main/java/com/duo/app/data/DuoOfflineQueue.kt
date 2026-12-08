@@ -25,6 +25,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import net.sqlcipher.database.SQLiteDatabase
@@ -381,6 +382,8 @@ internal class DuoOutboxSyncEngine(
                 environment.persistSession(session)
             }
             environment.accessToken().takeIf { it.isNotBlank() }
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Exception) {
             operations.forEach {
                 dao.recordFailure(
