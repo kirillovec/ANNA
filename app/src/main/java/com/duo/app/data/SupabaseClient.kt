@@ -195,7 +195,7 @@ object SupabaseClient {
         val signedPath = JSONObject(raw).optString("signedURL")
         if (signedPath.isBlank()) throw IOException("Сервер не вернул ссылку на файл.")
         return if (signedPath.startsWith("http")) signedPath
-        else BuildConfig.SUPABASE_URL.trimEnd('/') + signedPath
+        else BuildConfig.SUPABASE_URL.trimEnd('/') + "/storage/v1" + signedPath
     }
 
     suspend fun uploadMemoryPhoto(pairId: String, userId: String, fileName: String, mimeType: String, bytes: ByteArray, accessToken: String): String =
