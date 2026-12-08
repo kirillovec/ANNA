@@ -171,7 +171,7 @@ internal class LocalStore(context: Context) {
         val legacy = appContext.getSharedPreferences("duo_local_v1", Context.MODE_PRIVATE)
         if (prefs.getBoolean("legacy_migrated", false)) return
         val editor = prefs.edit()
-        listOf("messages", "memories", "tasks", "shopping", "events", "expenses", "mood", "wishes", "answers").forEach { key ->
+        listOf("messages", "memories", "tasks", "shopping", "events", "expenses", "mood", "wishes", "answers", "game_answers").forEach { key ->
             if (!prefs.contains(key)) legacy.getString(key, null)?.let { editor.putString(key, it) }
         }
         val migrationSaved = editor.putBoolean("legacy_migrated", true).commit()
@@ -202,7 +202,7 @@ internal class LocalStore(context: Context) {
         listOf("messages", "memories", "tasks", "shopping", "events", "expenses", "mood", "wishes", "answers").forEach { key ->
             put(key, JSONArray(read(key)))
         }
-        put("format", "duo-local-export-v1")
+        put("format", "duo-local-export-v2")
     }.toString(2)
 
     fun clearAll() {
@@ -365,7 +365,8 @@ private fun ChatScreen(store: LocalStore) {
                     val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                         ?: throw IOException("Не удалось прочитать выбранный файл.")
                     if (bytes.size > 20 * 1024 * 1024) throw IOException("Файл больше 20 МБ. Выберите более короткое видео.")
-                    val name = "chat-${UUID.randomUUID()}" + if (mime.startsWith("video/")) ".mp4" else ".jpg"
+                    val extension = when (mime) { "video/quicktime" -> ".mov"; "video/webm" -> ".webm"; "video/3gpp" -> ".3gp"; else -> if (mime.startsWith("video/")) ".mp4" else ".jpg" }
+                    val name = "chat-${UUID.randomUUID()}$extension"
                     val path = SupabaseClient.uploadChatMedia(pairId, userId, name, mime, bytes, activeToken())
                     val label = if (mime.startsWith("video/")) "Видео" else "Фото"
                     val body = "[[ANNA_MEDIA]]$path|$mime|$label"
