@@ -452,7 +452,11 @@ private fun ChatScreen(store: LocalStore) {
                 try {
                     if (pairId.isBlank() || userId.isBlank()) throw IOException("Сначала подключите второго участника.")
                     val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-                    if (!mime.startsWith("image/") && !mime.startsWith("video/")) throw IOException("Можно отправлять только фото и видео.")
+                    val supportedMediaTypes = setOf(
+                        "image/jpeg", "image/png", "image/webp", "image/heic",
+                        "video/mp4", "video/quicktime", "video/webm", "video/3gpp"
+                    )
+                    if (mime !in supportedMediaTypes) throw IOException("Формат не поддерживается. Выберите JPEG, PNG, WebP, HEIC, MP4, MOV или WebM.")
                     if (mime.startsWith("video/")) {
                         val durationMs = MediaMetadataRetriever().let { retriever ->
                             try {
@@ -465,7 +469,16 @@ private fun ChatScreen(store: LocalStore) {
                     val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                         ?: throw IOException("Не удалось прочитать выбранный файл.")
                     if (bytes.size > 20 * 1024 * 1024) throw IOException("Файл больше 20 МБ. Выберите более короткое видео.")
-                    val extension = when (mime) { "video/quicktime" -> ".mov"; "video/webm" -> ".webm"; "video/3gpp" -> ".3gp"; else -> if (mime.startsWith("video/")) ".mp4" else ".jpg" }
+                    val extension = when (mime) {
+                        "image/png" -> ".png"
+                        "image/webp" -> ".webp"
+                        "image/heic" -> ".heic"
+                        "video/quicktime" -> ".mov"
+                        "video/webm" -> ".webm"
+                        "video/3gpp" -> ".3gp"
+                        "video/mp4" -> ".mp4"
+                        else -> ".jpg"
+                    }
                     val name = "chat-${UUID.randomUUID()}$extension"
                     val path = SupabaseClient.uploadChatMedia(pairId, userId, name, mime, bytes, activeToken())
                     val label = if (mime.startsWith("video/")) "Видео" else "Фото"
@@ -555,7 +568,8 @@ private fun ChatScreen(store: LocalStore) {
                                         scope.launch {
                                             try {
                                                 val signed = SupabaseClient.createSignedMediaUrl(path, activeToken())
-                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(signed)))
+                                                val mimeType = parts.getOrNull(1).orEmpty().ifBlank { "*/*" }
+                                                context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(signed), mimeType))
                                             } catch (error: Exception) {
                                                 syncStatus = error.message ?: "Не удалось открыть файл."
                                             }
