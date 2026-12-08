@@ -107,7 +107,7 @@ internal fun CoupleGamesScreen(store: LocalStore) {
 
     val deck = remember(category) { couplePrompts.filter { it.category == category } }
     val question = deck.getOrNull(index)
-    val questionKey = question?.let { "$category: ${it.question}" }.orEmpty()
+    val questionKey = question?.let { "$category:${it.question.hashCode()}" }.orEmpty()
     val activityDeck = remember(activityCategory) {
         if (activityCategory == "Любое") coupleActivities
         else coupleActivities.filter { it.category == activityCategory }
