@@ -129,8 +129,7 @@ internal fun CoupleGamesScreen(store: LocalStore) {
 
     fun nextActivity() {
         if (activityDeck.size > 1) {
-            activityIndex = (activityIndex + 1 until activityDeck.size).randomOrNull()
-                ?: (activityIndex + 1) % activityDeck.size
+            activityIndex = activityDeck.indices.filter { it != activityIndex }.random()
         }
         status = ""
     }
