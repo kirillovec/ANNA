@@ -38,6 +38,7 @@ data class DuoShoppingItem(val id: String, val title: String, val quantity: Stri
 data class DuoAnswer(val id: String, val questionKey: String, val userId: String, val answer: String, val createdAt: String)
 data class DuoEvent(val id: String, val title: String, val details: String, val startsAt: String, val createdAt: String)
 data class DuoExpense(val id: String, val title: String, val amountMinor: Long, val currency: String, val spentAt: String)
+data class DuoDiaryEntry(val id: String, val entryDate: String, val body: String, val photoPath: String?, val createdAt: String)
 
 object SupabaseClient {
     // Supabase rotates refresh tokens. Reuse a refresh result briefly when two
@@ -299,6 +300,40 @@ object SupabaseClient {
         if (rows.length() == 0) throw IOException("Сервер не подтвердил сохранение воспоминания")
         val row = rows.getJSONObject(0)
         return DuoMemory(row.getString("id"), row.optString("title"), row.optString("note"), row.optString("media_path").takeIf { it.isNotBlank() && it != "null" }, row.getString("created_at"))
+    }
+
+
+    suspend fun loadDiaryEntries(pairId: String, accessToken: String): List<DuoDiaryEntry> {
+        val rows = JSONArray(getRequest(
+            "/rest/v1/duo_diary_entries?select=id,entry_date,body,photo_path,created_at&pair_id=eq.$pairId&order=entry_date.asc,created_at.asc",
+            accessToken
+        ))
+        return buildList {
+            for (i in 0 until rows.length()) {
+                val row = rows.getJSONObject(i)
+                add(DuoDiaryEntry(row.getString("id"), row.getString("entry_date"),
+                    row.optString("body"), row.optString("photo_path").takeIf { it.isNotBlank() && it != "null" },
+                    row.getString("created_at")))
+            }
+        }
+    }
+
+    suspend fun createDiaryEntry(
+        pairId: String, userId: String, entryDate: String, body: String,
+        photoPath: String?, accessToken: String
+    ): DuoDiaryEntry {
+        val payload = JSONObject().put("pair_id", pairId).put("created_by", userId)
+            .put("entry_date", entryDate).put("body", body)
+        if (!photoPath.isNullOrBlank()) payload.put("photo_path", photoPath)
+        val rows = JSONArray(request(
+            "/rest/v1/duo_diary_entries?select=id,entry_date,body,photo_path,created_at",
+            payload, accessToken, "return=representation"
+        ))
+        if (rows.length() == 0) throw IOException("Сервер не подтвердил сохранение записи дневника")
+        val row = rows.getJSONObject(0)
+        return DuoDiaryEntry(row.getString("id"), row.getString("entry_date"),
+            row.optString("body"), row.optString("photo_path").takeIf { it.isNotBlank() && it != "null" },
+            row.getString("created_at"))
     }
 
     suspend fun loadTasks(pairId: String, accessToken: String): List<DuoTask> {
