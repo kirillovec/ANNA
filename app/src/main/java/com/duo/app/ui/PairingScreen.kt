@@ -24,8 +24,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.duo.app.data.DuoAuthSession
-import com.duo.app.data.DuoOutboxDatabase
-import com.duo.app.DuoApplication
+import com.duo.app.data.DuoOfflineQueue
 import com.duo.app.data.DuoInputRules
 import com.duo.app.data.LocalStore
 import com.duo.app.data.SupabaseClient
@@ -45,6 +44,7 @@ internal fun PairingScreen(store: LocalStore, onBack: () -> Unit) {
     var accessToken by remember { mutableStateOf(store.readText("supabase_access_token")) }
     var refreshToken by remember { mutableStateOf(store.readText("supabase_refresh_token")) }
     val clipboard = LocalClipboardManager.current
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val signedIn = accessToken.isNotBlank()
 
@@ -58,6 +58,7 @@ internal fun PairingScreen(store: LocalStore, onBack: () -> Unit) {
             store.writeText("supabase_refresh_token", it)
         }
         session.userId?.let { store.writeText("supabase_user_id", it) }
+        if (!session.userId.isNullOrBlank()) DuoOfflineQueue.schedule(appContext)
     }
 
     suspend fun currentToken(): String {
@@ -219,11 +220,8 @@ internal fun PairingScreen(store: LocalStore, onBack: () -> Unit) {
                         scope.launch {
                             loading = true
                             try {
-                                val queued = DuoOutboxDatabase.get(DuoApplication.appContext).outbox().totalCount()
-                                if (queued > 0) {
-                                    status = "Выход временно недоступен: в защищённой очереди осталось $queued изменений. Подключитесь к интернету и дождитесь синхронизации, чтобы не потерять их."
-                                    return@launch
-                                }
+                                // Pending operations stay encrypted and owner-scoped. A later
+                                // sign-in by the same user will resume their delivery.
                                 if (accessToken.isNotBlank()) SupabaseClient.signOut(accessToken)
                                 store.writeText("supabase_access_token", "")
                                 store.writeText("supabase_refresh_token", "")
