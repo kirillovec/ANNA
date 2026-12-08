@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
 private enum class SignInMethod { EMAIL, PHONE }
 
 @Composable
-internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit) {
+internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit, onContinueLocal: () -> Unit) {
     var method by remember { mutableStateOf(SignInMethod.EMAIL) }
     var isRegistration by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
@@ -239,6 +239,10 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit) {
                     if (status.isNotBlank()) {
                         Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     }
+                    TextButton(
+                        onClick = onContinueLocal,
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    ) { Text("Продолжить без аккаунта") }
                 }
             }
             Spacer(Modifier.height(18.dp))
