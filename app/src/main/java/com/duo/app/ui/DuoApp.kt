@@ -354,6 +354,18 @@ private fun ChatScreen(store: LocalStore) {
     val pairId = store.readText("supabase_pair_id")
     val userId = store.readText("supabase_user_id")
     val scope = rememberCoroutineScope()
+    suspend fun activeToken(): String {
+        val refresh = store.readText("supabase_refresh_token")
+        if (refresh.isNotBlank()) {
+            val session = SupabaseClient.refreshSession(refresh)
+            session.accessToken?.let { store.writeText("supabase_access_token", it) }
+            session.refreshToken?.let { store.writeText("supabase_refresh_token", it) }
+            return session.accessToken ?: store.readText("supabase_access_token")
+        }
+        return store.readText("supabase_access_token")
+    }
+
+
     val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
             scope.launch {
@@ -379,18 +391,6 @@ private fun ChatScreen(store: LocalStore) {
             }
         }
     }
-
-    suspend fun activeToken(): String {
-        val refresh = store.readText("supabase_refresh_token")
-        if (refresh.isNotBlank()) {
-            val session = SupabaseClient.refreshSession(refresh)
-            session.accessToken?.let { store.writeText("supabase_access_token", it) }
-            session.refreshToken?.let { store.writeText("supabase_refresh_token", it) }
-            return session.accessToken ?: store.readText("supabase_access_token")
-        }
-        return store.readText("supabase_access_token")
-    }
-
     suspend fun refreshMessages() {
         if (pairId.isBlank()) {
             syncStatus = "Сначала подключите второго участника."
