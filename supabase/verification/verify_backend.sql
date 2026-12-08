@@ -15,7 +15,8 @@ declare
     'duo_expenses',
     'duo_moods',
     'duo_wishes',
-    'duo_answers'
+    'duo_answers',
+    'duo_diary_entries'
   ];
 begin
   foreach table_name in array required_tables loop
