@@ -56,7 +56,7 @@ private val panel = Color(0xFFFFE7E1)
 private val muted = Color(0xFF817579)
 
 private fun extractWebLinks(text: String): List<String> =
-    Regex("""https?://[^\\s<>()]+""", RegexOption.IGNORE_CASE)
+    Regex("""https?://[^\s<>()]+""", RegexOption.IGNORE_CASE)
         .findAll(text)
         .map { it.value.trimEnd('.', ',', '!', '?', ';', ':') }
         .filter { it.length > 8 }
