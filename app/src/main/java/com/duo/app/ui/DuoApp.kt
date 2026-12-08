@@ -41,6 +41,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import com.duo.app.data.DuoMessage
 import com.duo.app.data.DuoMemory
+import com.duo.app.data.DuoDiaryEntry
 import com.duo.app.data.DuoTask
 import com.duo.app.data.DuoWish
 import com.duo.app.data.DuoMood
