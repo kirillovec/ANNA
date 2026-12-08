@@ -13,6 +13,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONObject
+import com.duo.app.data.DuoAnswer
+import com.duo.app.data.SupabaseClient
+import kotlinx.coroutines.launch
 
 private data class CouplePrompt(val category: String, val question: String)
 
@@ -52,8 +55,31 @@ internal fun CoupleGamesScreen(store: LocalStore) {
     var secondAdultConfirmed by remember { mutableStateOf(false) }
     var showAdultNotice by remember { mutableStateOf(false) }
     var showRules by remember { mutableStateOf(false) }
+    var sharedAnswers by remember { mutableStateOf<List<DuoAnswer>>(emptyList()) }
+    val pairId = store.readText("supabase_pair_id")
+    val userId = store.readText("supabase_user_id")
+    val scope = rememberCoroutineScope()
+
+    suspend fun activeToken(): String {
+        val refresh = store.readText("supabase_refresh_token")
+        if (refresh.isNotBlank()) {
+            val session = SupabaseClient.refreshSession(refresh)
+            session.accessToken?.let { store.writeText("supabase_access_token", it) }
+            session.refreshToken?.let { store.writeText("supabase_refresh_token", it) }
+            return session.accessToken ?: store.readText("supabase_access_token")
+        }
+        return store.readText("supabase_access_token")
+    }
     val deck = remember(category) { couplePrompts.filter { it.category == category } }
     val question = deck.getOrNull(index)
+    val questionKey = question?.let { "$category: ${it.question}" }.orEmpty()
+
+    LaunchedEffect(pairId, questionKey) {
+        if (pairId.isNotBlank()) {
+            runCatching { sharedAnswers = SupabaseClient.loadAnswers(pairId, activeToken()) }
+                .onFailure { status = "Общие ответы пока недоступны: ${it.message ?: "ошибка синхронизации"}" }
+        }
+    }
 
     fun nextQuestion() {
         index = if (deck.isEmpty()) 0 else (index + 1) % deck.size
@@ -101,7 +127,19 @@ internal fun CoupleGamesScreen(store: LocalStore) {
                                 .put("answer", value)
                                 .put("savedAt", System.currentTimeMillis()).toString())
                             answer = ""
-                            status = "Ответ сохранён на этом устройстве. Обсудите его вместе, если оба готовы."
+                            if (pairId.isNotBlank() && userId.isNotBlank()) {
+                                scope.launch {
+                                    try {
+                                        SupabaseClient.createAnswer(pairId, userId, questionKey, value, activeToken())
+                                        sharedAnswers = SupabaseClient.loadAnswers(pairId, activeToken())
+                                        status = "Ответ сохранён в общем пространстве пары."
+                                    } catch (error: Exception) {
+                                        status = "Сохранено локально. Синхронизация не удалась: ${error.message ?: "нет связи"}"
+                                    }
+                                }
+                            } else {
+                                status = "Ответ сохранён на этом устройстве. Подключите второго участника для синхронизации."
+                            }
                         }
                     }, enabled = answer.isNotBlank()) { Text("Сохранить") }
                 }
@@ -111,6 +149,9 @@ internal fun CoupleGamesScreen(store: LocalStore) {
                     color = Color(0xFF6F6267), fontSize = 12.sp
                 )
             }
+        }
+        sharedAnswers.filter { it.questionKey == questionKey }.forEach { entry ->
+            Text("${if (entry.userId == userId) "Вы" else "Партнёр"}: ${entry.answer}", color = Color(0xFF6F6267), fontSize = 12.sp)
         }
         if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
         Card(shape = RoundedCornerShape(18.dp)) {
