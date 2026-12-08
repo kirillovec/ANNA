@@ -12,7 +12,7 @@
 
 ## 2. Применить схему
 1. Откройте SQL Editor → New query.
-2. Примените все SQL-файлы из `supabase/migrations/` строго по порядку номеров: `0001` … `0010`. Каждый файл выполняйте целиком и переходите к следующему только после успешного результата.
+2. Примените все timestamped SQL-файлы из `supabase/migrations/` в порядке возрастания версии. Имена файлов начинаются с точной версии из Supabase migration history; не сортируйте по описанию и не пропускайте версии.
 3. `0007` задаёт SQL-привилегии роли `authenticated` и RPC-функции отметок выполнения. `0008` исправляет права на совместное редактирование задач, событий, покупок и желаний: оба участника могут менять общие поля, но не могут подменять автора или пару.
 4. После миграций выполните `supabase/verification/verify_backend.sql` в SQL Editor. Скрипт проверяет наличие таблиц, включённый RLS, права на RPC и приватность Storage bucket; он не создаёт и не изменяет пользовательские данные.
 5. В Authentication → Providers включите Email.
@@ -93,9 +93,9 @@ The Android app supports:
 
 
 ## 8. Private chat video (v0.8+)
-Migration `0009_private_chat_video_media.sql` extends the existing private `duo-private` bucket MIME allowlist to short video formats. The app accepts videos up to 60 seconds and 20 MiB. Keep the bucket private and preserve the member-only Storage policies created by migration 0001. The app creates a signed viewing URL that expires after 10 minutes.
+Migration `20261208204349_anna_diary_media_and_account_retention.sql` extends the private `duo-private` bucket MIME allowlist, creates the shared date-based diary table with RLS and explicit Data API grants, and includes diary-author anonymization in account deletion. The app accepts videos up to 60 seconds and 20 MiB. Keep the bucket private and preserve the member-only Storage policies created by migration 0001. The app creates a signed viewing URL that expires after 10 minutes.
 
-## 9. Invitation links and shared activities (v0.9)
+## 9. Invitation links and shared activities (v0.9+)
 - The invite screen can share a deep link: `anna://pair/invite?code=XXXXXXXXXX`. Android opens the app and pre-fills the one-time invitation code. The QR code encodes the same link. The recipient must have the app installed; otherwise, use the displayed 10-character code manually.
 - The Chat screen detects HTTP/HTTPS links in messages and offers an explicit "Открыть ссылку" action. Android opens the URL using an installed browser or compatible app.
 - The Games screen includes a "Чем заняться" mode with home, outdoor, romantic, teamwork, and seven-day challenge ideas. A selected idea can be added to the shared wishes list when Supabase is configured, or saved locally otherwise.
@@ -103,3 +103,11 @@ Migration `0009_private_chat_video_media.sql` extends the existing private `duo-
 
 ## 10. Shared diary (v0.10)
 Migration `0010_diary_entries.sql` creates a date-based shared diary. Both members of the same pair can read, add, update and delete entries; each entry has a date, text body and optional photo path in the existing private `duo-private` Storage bucket. The Android diary opens on today's date, lets users browse months, marks dates with entries and uploads one photo per new entry (20 MiB Storage limit). Apply migration 0010 before using the shared diary. Existing migrations are not applied automatically by the app.
+
+
+## 10. Offline sync and account switching (v0.10)
+- Pending writes, deletes and photo/video uploads are stored in the SQLCipher-encrypted Room outbox.
+- Each queued operation is bound to the Supabase user ID that created it. The worker only reads and replays operations for the currently signed-in account.
+- Signing out cancels the active sync worker but does not erase the outbox. Signing in again as the same user schedules replay; another account cannot consume the previous user's operations.
+- An expired refresh token pauses replay and leaves operations retryable until interactive sign-in. Network failures use WorkManager backoff.
+- Do not clear the encrypted outbox as part of ordinary sign-out. Account deletion is a separate, explicit operation.

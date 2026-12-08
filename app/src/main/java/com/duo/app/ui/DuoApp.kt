@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import org.json.JSONObject
 import com.duo.app.data.DuoMessage
+import com.duo.app.data.DuoOfflineQueue
 import com.duo.app.data.DuoMemory
 import com.duo.app.data.DuoDiaryEntry
 import com.duo.app.data.DuoTask
@@ -108,6 +109,7 @@ fun DuoApp(
                 if (!refresh.isNullOrBlank()) store.writeText("supabase_refresh_token", refresh)
                 runCatching { SupabaseClient.getUserId(access) }.getOrNull()?.let {
                     store.writeText("supabase_user_id", it)
+                    DuoOfflineQueue.schedule(context)
                 }
                 authenticated = true
             }

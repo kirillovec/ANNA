@@ -24,6 +24,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.duo.app.data.DuoAuthSession
+import com.duo.app.data.DuoOfflineQueue
 import com.duo.app.data.SupabaseClient
 import kotlinx.coroutines.launch
 
@@ -52,6 +53,7 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit) {
         store.writeText("supabase_access_token", access)
         session.refreshToken?.let { store.writeText("supabase_refresh_token", it) }
         session.userId?.let { store.writeText("supabase_user_id", it) }
+        if (!session.userId.isNullOrBlank()) DuoOfflineQueue.schedule(context)
         onAuthenticated()
     }
 

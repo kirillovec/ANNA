@@ -27,6 +27,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.duo.app.data.DuoAuthSession
+import com.duo.app.data.DuoOfflineQueue
 import com.duo.app.data.SupabaseClient
 import kotlinx.coroutines.launch
 import com.google.zxing.BarcodeFormat
@@ -60,6 +61,7 @@ internal fun PairingScreen(store: LocalStore, onBack: () -> Unit, onSignedOut: (
             store.writeText("supabase_refresh_token", it)
         }
         session.userId?.let { store.writeText("supabase_user_id", it) }
+        if (!session.userId.isNullOrBlank()) DuoOfflineQueue.schedule(context)
     }
 
     suspend fun currentToken(): String {
