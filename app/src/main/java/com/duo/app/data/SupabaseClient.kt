@@ -81,6 +81,39 @@ object SupabaseClient {
         request("/auth/v1/recover?redirect_to=$redirect", JSONObject().put("email", email), null)
     }
 
+    suspend fun updatePassword(newPassword: String, accessToken: String) {
+        withContext(Dispatchers.IO) {
+            if (!isConfigured) throw IOException("Supabase не настроен.")
+            if (newPassword.length < 8) throw IOException("Новый пароль должен содержать не менее 8 символов.")
+            val endpoint = BuildConfig.SUPABASE_URL.trimEnd('/') + "/auth/v1/user"
+            val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "PUT"
+                connectTimeout = 15_000
+                readTimeout = 20_000
+                doOutput = true
+                setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                setRequestProperty("Authorization", "Bearer $accessToken")
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("Accept", "application/json")
+            }
+            try {
+                connection.outputStream.use {
+                    it.write(JSONObject().put("password", newPassword).toString().toByteArray(Charsets.UTF_8))
+                }
+                val status = connection.responseCode
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                if (status !in 200..299) {
+                    val message = runCatching {
+                        val json = JSONObject(response)
+                        json.optString("msg").ifBlank { json.optString("message").ifBlank { "HTTP $status" } }
+                    }.getOrDefault("HTTP $status")
+                    throw IOException(message)
+                }
+            } finally { connection.disconnect() }
+        }
+    }
+
     suspend fun getUserId(accessToken: String): String {
         val user = JSONObject(getRequest("/auth/v1/user", accessToken))
         return user.optString("id").takeIf { it.isNotBlank() }
