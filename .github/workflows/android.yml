@@ -84,36 +84,87 @@ jobs:
             echo "AVD config file not found at $AVD_CONFIG; continuing with default hardware profile."
             ls -la "$AVD_PATH"
           fi
-          adb start-server
+          timeout 15s adb start-server
           "$ANDROID_HOME/emulator/emulator" -port 5554 -avd anna-ci -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel auto -no-metrics > "$RUNNER_TEMP/emulator-console.log" 2>&1 &
           EMULATOR_PID=$!
           cleanup() {
-            adb -s "$ANDROID_SERIAL" logcat -d -v threadtime > "$RUNNER_TEMP/android-test-logcat.txt" 2>/dev/null || true
-            adb -s "$ANDROID_SERIAL" emu kill >/dev/null 2>&1 || true
+            timeout 10s adb -s "$ANDROID_SERIAL" logcat -d -v threadtime > "$RUNNER_TEMP/android-test-logcat.txt" 2>/dev/null || true
+            timeout 10s adb -s "$ANDROID_SERIAL" emu kill >/dev/null 2>&1 || true
             wait "$EMULATOR_PID" 2>/dev/null || true
           }
           trap cleanup EXIT
-          timeout 5m adb -s "$ANDROID_SERIAL" wait-for-device
+
+          # Do not let a stuck adb client consume the whole Actions step timeout.
+          device_ready=false
+          for _ in $(seq 1 60); do
+            if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
+              echo "Android emulator process exited before registering with adb."
+              cat "$RUNNER_TEMP/emulator-console.log"
+              exit 1
+            fi
+            if timeout 10s adb -s "$ANDROID_SERIAL" get-state 2>/dev/null | grep -q '^device
+          if [ "$input_ready" != true ]; then
+            echo "Android input service did not become ready."
+            exit 1
+          fi
+          timeout 15m gradle --no-daemon --stacktrace --info :app:connectedDebugAndroidTest
+      - name: Upload Android test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ANNA-android-test-diagnostics
+          path: |
+            app/build/reports/androidTests/connected/debug/**
+            app/build/outputs/androidTest-results/connected/**
+            ${{ runner.temp }}/android-test-logcat.txt
+            ${{ runner.temp }}/emulator-console.log
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Build debug APK
+        run: gradle --no-daemon --stacktrace -PSUPABASE_URL="$SUPABASE_URL" -PSUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" :app:assembleDebug
+      - name: Verify APK exists
+        run: test -s app/build/outputs/apk/debug/app-debug.apk
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ANNA-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+; then
+              device_ready=true
+              break
+            fi
+            sleep 5
+          done
+          if [ "$device_ready" != true ]; then
+            echo "Emulator did not register with adb within 5 minutes."
+            adb devices -l || true
+            cat "$RUNNER_TEMP/emulator-console.log"
+            exit 1
+          fi
+
           booted=false
           for _ in $(seq 1 300); do
-            if [ "$(adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
+            if [ "$(timeout 10s adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = "1" ]; then
               booted=true
               break
             fi
             if (( _ % 15 == 0 )); then
               echo "Waiting for emulator boot: $((_ * 2)) seconds"
-              adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null || true
+              timeout 10s adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null || true
             fi
             sleep 2
           done
           if [ "$booted" != true ]; then
             echo "Emulator did not finish booting within 10 minutes."
+            adb devices -l || true
             cat "$RUNNER_TEMP/emulator-console.log"
             exit 1
           fi
           input_ready=false
           for _ in $(seq 1 90); do
-            if adb -s "$ANDROID_SERIAL" shell service check input 2>&1 | grep -q "found"; then
+            if timeout 10s adb -s "$ANDROID_SERIAL" shell service check input 2>&1 | grep -q "found"; then
               input_ready=true
               break
             fi
