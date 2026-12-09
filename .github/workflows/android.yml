@@ -102,7 +102,72 @@ jobs:
               cat "$RUNNER_TEMP/emulator-console.log"
               exit 1
             fi
-            if timeout 10s adb -s "$ANDROID_SERIAL" get-state 2>/dev/null | grep -q '^device$'; then
+            if timeout 10s adb -s "$ANDROID_SERIAL" get-state 2>/dev/null | grep -q '^device              device_ready=true
+              break
+            fi
+            sleep 5
+          done
+          if [ "$device_ready" != true ]; then
+            echo "Emulator did not register with adb within 5 minutes."
+            adb devices -l || true
+            cat "$RUNNER_TEMP/emulator-console.log"
+            exit 1
+          fi
+
+          booted=false
+          for _ in $(seq 1 300); do
+            if [ "$(timeout 10s adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = "1" ]; then
+              booted=true
+              break
+            fi
+            if (( _ % 15 == 0 )); then
+              echo "Waiting for emulator boot: $((_ * 2)) seconds"
+              timeout 10s adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null || true
+            fi
+            sleep 2
+          done
+          if [ "$booted" != true ]; then
+            echo "Emulator did not finish booting within 10 minutes."
+            adb devices -l || true
+            cat "$RUNNER_TEMP/emulator-console.log"
+            exit 1
+          fi
+          input_ready=false
+          for _ in $(seq 1 90); do
+            if timeout 10s adb -s "$ANDROID_SERIAL" shell service check input 2>&1 | grep -q "found"; then
+              input_ready=true
+              break
+            fi
+            sleep 2
+          done
+          if [ "$input_ready" != true ]; then
+            echo "Android input service did not become ready."
+            exit 1
+          fi
+          timeout 15m gradle --no-daemon --stacktrace --info :app:connectedDebugAndroidTest
+      - name: Upload Android test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ANNA-android-test-diagnostics
+          path: |
+            app/build/reports/androidTests/connected/debug/**
+            app/build/outputs/androidTest-results/connected/**
+            ${{ runner.temp }}/android-test-logcat.txt
+            ${{ runner.temp }}/emulator-console.log
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Build debug APK
+        run: gradle --no-daemon --stacktrace -PSUPABASE_URL="$SUPABASE_URL" -PSUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" :app:assembleDebug
+      - name: Verify APK exists
+        run: test -s app/build/outputs/apk/debug/app-debug.apk
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ANNA-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
 ; then
               device_ready=true
               break
