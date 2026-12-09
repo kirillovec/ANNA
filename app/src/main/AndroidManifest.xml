@@ -4,7 +4,7 @@
     <application
         android:name=".DuoApplication"
         android:allowBackup="false"
-        android:label="Анна"
+        android:label="anna"
         android:icon="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
