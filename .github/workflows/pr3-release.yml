@@ -92,7 +92,7 @@ jobs:
           AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
           "$APKSIGNER" verify --verbose "$APK"
           jarsigner -verify -verbose -certs "$AAB" >/dev/null
-          "$AAPT" dump badging "$APK" | grep -F "package: name='com.duo.app' versionCode='10' versionName='0.10.0'"
+          "$AAPT" dump badging "$APK" | grep -F "package: name='com.duo.app' versionCode='11' versionName='0.11.0'"
           sha256sum "$APK" "$AAB"
       - name: Download current main release for signing comparison
         uses: actions/download-artifact@v4
@@ -137,15 +137,15 @@ jobs:
           test "$MAIN_AAB_CERT" = "$PR_AAB_CERT"
           test "$PR_APK_CERT" = "$PR_AAB_CERT"
           "$AAPT" dump badging "$MAIN_APK" | grep -F "package: name='com.duo.app' versionCode='9' versionName='0.9.0'"
-          "$AAPT" dump badging "$PR_APK" | grep -F "package: name='com.duo.app' versionCode='10' versionName='0.10.0'"
+          "$AAPT" dump badging "$PR_APK" | grep -F "package: name='com.duo.app' versionCode='11' versionName='0.11.0'"
           echo "Main and PR APK/AAB use the same SHA-256 signing certificate: $PR_APK_CERT"
           echo "Main package: com.duo.app 0.9.0 (versionCode 9)"
-          echo "PR package: com.duo.app 0.10.0 (versionCode 10)"
+          echo "PR package: com.duo.app 0.11.0 (versionCode 11)"
           sha256sum "$MAIN_APK" "$MAIN_AAB" "$PR_APK" "$PR_AAB"
       - name: Upload signed PR #3 release
         uses: actions/upload-artifact@v4
         with:
-          name: Anna-release-pr3-0.10.0
+          name: Anna-release-pr3-0.11.0
           path: |
             app/build/outputs/apk/release/app-release.apk
             app/build/outputs/bundle/release/app-release.aab
