@@ -102,7 +102,8 @@ jobs:
               cat "$RUNNER_TEMP/emulator-console.log"
               exit 1
             fi
-            if timeout 10s adb -s "$ANDROID_SERIAL" get-state 2>/dev/null | grep -q '^device              device_ready=true
+            if timeout 10s adb -s "$ANDROID_SERIAL" get-state 2>/dev/null | grep -q '^device'; then
+              device_ready=true
               break
             fi
             sleep 5
