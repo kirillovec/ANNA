@@ -1,6 +1,6 @@
 -- Run after applying migrations 0001 through 0011 in Supabase SQL Editor.
 -- This is a read-only smoke check: it does not create test users or modify app data.
-do $$
+do $verify$
 declare
   table_name text;
   required_tables text[] := array[
@@ -133,6 +133,6 @@ begin
     raise exception 'Trigger-only function is exposed to client roles';
   end if;
 end;
-$;
+$verify$;
 
 select 'Supabase schema, RLS, RPC and private Storage checks passed.' as backend_verification;
