@@ -46,7 +46,7 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit) {
     var statusIsError by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val normalizedPhone = phone.filter { it.isDigit() || it == '+' }
+    val normalizedPhone = phone.trim().replace(Regex("[\\s()-]"), "")
     val phoneIsValid = Regex("^\\+[1-9][0-9]{7,14}$").matches(normalizedPhone)
 
     fun showError(message: String) {
@@ -141,13 +141,13 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit) {
                                 shape = RoundedCornerShape(15.dp)
                             ) { Text("Регистрация") }
                             OutlinedButton(
-                                onClick = { isRegistration = false; status = ""; statusIsError = false },
+                                onClick = { isRegistration = false; codeSent = false; smsCode = ""; status = ""; statusIsError = false },
                                 modifier = Modifier.weight(1f).height(48.dp),
                                 shape = RoundedCornerShape(15.dp)
                             ) { Text("Войти") }
                         } else {
                             OutlinedButton(
-                                onClick = { isRegistration = true; status = ""; statusIsError = false },
+                                onClick = { isRegistration = true; codeSent = false; smsCode = ""; status = ""; statusIsError = false },
                                 modifier = Modifier.weight(1f).height(48.dp),
                                 shape = RoundedCornerShape(15.dp)
                             ) { Text("Регистрация") }
@@ -203,7 +203,7 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit) {
                         )
                         OutlinedTextField(
                             value = email,
-                            onValueChange = { email = it.trim() },
+                            onValueChange = { email = it.trimStart() },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             label = { Text("Электронная почта") },
@@ -232,10 +232,15 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit) {
                                     status = ""
                                     statusIsError = false
                                     try {
+                                        val cleanEmail = email.trim().lowercase()
+                                        if (!Regex("^[A-Z0-9._%+-]+@[A-Z0-9.-]+\\\\.[A-Z]{2,}$", RegexOption.IGNORE_CASE).matches(cleanEmail)) {
+                                            throw IllegalArgumentException("Введите корректный адрес электронной почты.")
+                                        }
+                                        if (password.length < 8) throw IllegalArgumentException("Пароль должен содержать не менее 8 символов.")
                                         val session = if (isRegistration) {
-                                            SupabaseClient.signUp(email, password)
+                                            SupabaseClient.signUp(cleanEmail, password)
                                         } else {
-                                            SupabaseClient.signIn(email, password)
+                                            SupabaseClient.signIn(cleanEmail, password)
                                         }
                                         if (session.accessToken.isNullOrBlank() && isRegistration) {
                                             status = "Аккаунт создан. Подтвердите почту по ссылке из письма, затем войдите."
@@ -250,7 +255,7 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit) {
                                     }
                                 }
                             },
-                            enabled = !loading && email.contains("@") && password.length >= 6,
+                            enabled = !loading && email.contains("@") && password.length >= 8,
                             modifier = Modifier.fillMaxWidth().height(52.dp),
                             shape = RoundedCornerShape(16.dp)
                         ) {
@@ -263,7 +268,7 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit) {
                                     status = ""
                                     statusIsError = false
                                     try {
-                                        SupabaseClient.requestPasswordReset(email)
+                                        SupabaseClient.requestPasswordReset(email.trim().lowercase())
                                         status = "Письмо для восстановления отправлено, если такой аккаунт существует."
                                     } catch (error: Exception) {
                                         showError(error.message ?: "Не удалось отправить письмо.")
@@ -284,7 +289,7 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit) {
                         OutlinedTextField(
                             value = phone,
                             onValueChange = {
-                                phone = it.filter { ch -> ch.isDigit() || ch == '+' }.take(16)
+                                phone = it.filterIndexed { index, ch -> ch.isDigit() || (ch == '+' && index == 0) }.take(16)
                             },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
@@ -316,9 +321,9 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit) {
                                     statusIsError = false
                                     try {
                                         if (!codeSent) {
-                                            SupabaseClient.requestPhoneOtp(normalizedPhone)
+                                            SupabaseClient.requestPhoneOtp(normalizedPhone, createUser = isRegistration)
                                             codeSent = true
-                                            status = "Код отправлен. Проверьте SMS."
+                                            status = if (isRegistration) "Код отправлен. Завершите регистрацию кодом из SMS." else "Код отправлен. Проверьте SMS."
                                         } else {
                                             saveSession(SupabaseClient.verifyPhoneOtp(normalizedPhone, smsCode))
                                         }
