@@ -94,7 +94,45 @@ begin
      or not has_table_privilege('authenticated', 'public.duo_messages', 'INSERT') then
     raise exception 'authenticated is missing required chat table privileges';
   end if;
+
+  if exists (
+    select 1
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind = 'r'
+      and (
+        has_table_privilege('anon', c.oid, 'TRUNCATE')
+        or has_table_privilege('authenticated', c.oid, 'TRUNCATE')
+        or has_table_privilege('anon', c.oid, 'TRIGGER')
+        or has_table_privilege('authenticated', c.oid, 'TRIGGER')
+        or has_table_privilege('anon', c.oid, 'REFERENCES')
+        or has_table_privilege('authenticated', c.oid, 'REFERENCES')
+        or has_table_privilege('anon', c.oid, 'MAINTAIN')
+        or has_table_privilege('authenticated', c.oid, 'MAINTAIN')
+      )
+  ) then
+    raise exception 'Client roles have excessive public table privileges';
+  end if;
+
+  if exists (
+    select 1
+    from pg_default_acl d
+    join pg_namespace n on n.oid = d.defaclnamespace
+    cross join lateral aclexplode(d.defaclacl) a
+    where n.nspname = 'public'
+      and d.defaclobjtype = 'r'
+      and d.defaclrole = 'postgres'::regrole
+      and a.grantee in (select oid from pg_roles where rolname in ('anon', 'authenticated'))
+      and a.privilege_type in ('TRUNCATE', 'TRIGGER', 'REFERENCES', 'MAINTAIN')
+  ) then
+    raise exception 'Postgres default privileges grant excessive table permissions';
+  end if;
+
+  if has_function_privilege('anon', 'public.duo_prevent_creator_change()', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.duo_prevent_creator_change()', 'EXECUTE') then
+    raise exception 'Trigger-only function is exposed to client roles';
+  end if;
 end;
-$$;
+$;
 
 select 'Supabase schema, RLS, RPC and private Storage checks passed.' as backend_verification;
