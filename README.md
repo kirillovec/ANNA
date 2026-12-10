@@ -25,7 +25,7 @@ Android-приложение для пары: личный чат, общие п
 
 Код backend и SQL-миграции находятся в `supabase/migrations/`. GitHub Actions уже подтверждает наличие `SUPABASE_URL` и `SUPABASE_PUBLISHABLE_KEY`, доступность Supabase Auth endpoint и отсутствие ошибок о пропавших таблице пары и RPC приглашений. Для завершения проверки backend владелец Supabase должен:
 
-1. Убедиться, что миграции `0001`–`0009` применены строго по порядку.
+1. Убедиться, что миграции `0001`–`0011` применены строго по порядку.
 2. Выполнить `supabase/verification/verify_backend.sql` в SQL Editor — он проверяет RLS, RPC-права и приватный Storage bucket, включая MP4.
 3. Включить Email Auth. Для Google OAuth и SMS дополнительно настроить Google OAuth credentials и SMS-провайдера.
 4. Проверить создание пары, приглашение и синхронизацию на двух отдельных аккаунтах и двух устройствах.
