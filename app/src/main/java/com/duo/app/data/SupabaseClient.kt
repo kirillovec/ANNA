@@ -78,8 +78,11 @@ object SupabaseClient {
         return "${BuildConfig.SUPABASE_URL.trimEnd('/')}/auth/v1/authorize?provider=google&redirect_to=$redirect&apikey=$key"
     }
 
-    suspend fun requestPhoneOtp(phone: String) {
-        request("/auth/v1/otp", JSONObject().put("phone", phone).put("create_user", true), null)
+    suspend fun requestPhoneOtp(phone: String, createUser: Boolean) {
+        if (!Regex("^\\\\+[1-9][0-9]{7,14}$").matches(phone)) {
+            throw IOException("Введите номер в международном формате, например +37212345678.")
+        }
+        request("/auth/v1/otp", JSONObject().put("phone", phone).put("create_user", createUser), null)
     }
 
     suspend fun verifyPhoneOtp(phone: String, token: String): DuoAuthSession =
