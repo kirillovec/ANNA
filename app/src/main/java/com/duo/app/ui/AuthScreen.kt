@@ -233,7 +233,7 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit) {
                                     statusIsError = false
                                     try {
                                         val cleanEmail = email.trim().lowercase()
-                                        if (!Regex("^[A-Z0-9._%+-]+@[A-Z0-9.-]+\\\\.[A-Z]{2,}$", RegexOption.IGNORE_CASE).matches(cleanEmail)) {
+                                        if (!Regex("^[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}$", RegexOption.IGNORE_CASE).matches(cleanEmail)) {
                                             throw IllegalArgumentException("Введите корректный адрес электронной почты.")
                                         }
                                         if (password.length < 8) throw IllegalArgumentException("Пароль должен содержать не менее 8 символов.")
