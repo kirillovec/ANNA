@@ -79,7 +79,7 @@ object SupabaseClient {
     }
 
     suspend fun requestPhoneOtp(phone: String, createUser: Boolean) {
-        if (!Regex("^\\\\+[1-9][0-9]{7,14}$").matches(phone)) {
+        if (!Regex("^\\+[1-9][0-9]{7,14}$").matches(phone)) {
             throw IOException("Введите номер в международном формате, например +37212345678.")
         }
         request("/auth/v1/otp", JSONObject().put("phone", phone).put("create_user", createUser), null)
