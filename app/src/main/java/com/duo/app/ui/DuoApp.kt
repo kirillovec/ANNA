@@ -399,7 +399,8 @@ private fun HomeScreen(onPair: () -> Unit, onSettings: () -> Unit, pairConnected
         }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEAE5)),
-                shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth(),\n                elevation = CardDefaults.cardElevation(defaultElevation = 9.dp)) {
+                shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth(),
+                elevation = CardDefaults.cardElevation(defaultElevation = 9.dp)) {
                 Column(Modifier.padding(20.dp)) {
                     Text("ВАШЕ ПРОСТРАНСТВО", color = Color(0xFFD66F75), fontSize = 11.sp, letterSpacing = 2.sp)
                     Spacer(Modifier.height(12.dp))
@@ -430,7 +431,8 @@ private fun HomeScreen(onPair: () -> Unit, onSettings: () -> Unit, pairConnected
 @Composable
 private fun SectionCard(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth(),\n        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)) {
+        shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)) {
         Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
             Spacer(Modifier.width(14.dp))
