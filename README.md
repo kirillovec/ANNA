@@ -17,9 +17,16 @@ Android-приложение для пары: личный чат, общие п
 
 ## Версия
 
-Текущая основная версия: **0.9.0** (versionCode 9). В ней добавлены открываемые ссылки приглашений, открытие веб-ссылок из чата и генератор совместных занятий.
+Текущая основная версия: **0.9.1** (versionCode 10).
 
-Подписанный релиз **0.9.0** (APK + AAB) успешно собран и проверен GitHub Actions: [Android Release](https://github.com/kirillovec/ANNA/actions/runs/47978549049). Артефакт `Anna-release-main` содержит `app-release.apk` и `app-release.aab`.
+Изменения в 0.9.1:
+- Добавлены разрешения для чтения медиа (READ_MEDIA_IMAGES / READ_MEDIA_VIDEO + legacy storage).
+- Усилена сетевая безопасность: cleartext запрещён, добавлен network security config.
+- Отключён бэкап локальных зашифрованных данных (data extraction rules).
+- Улучшены ProGuard-rules для стабильного release-сжатия.
+- Мелкие улучшения Manifest (windowSoftInputMode, fullBackupContent).
+
+Подписанный релиз собирается workflow **Android Release**. Последний успешный запуск (0.9.0): [Android Release](https://github.com/kirillovec/ANNA/actions/runs/48688661247). Артефакт `Anna-release-main` содержит `app-release.apk` и `app-release.aab`.
 
 ## Облачная настройка — обязательный этап
 
