@@ -92,31 +92,51 @@ fun DuoApp(
         if (!pairInviteCode.isNullOrBlank()) showPairing = true
     }
 
+    var oauthCallbackError by remember { mutableStateOf("") }
+
     LaunchedEffect(oauthCallback) {
         if (oauthCallback != null) {
-            val fragment = oauthCallback.fragment.orEmpty()
-            val callbackData = Uri.parse("https://anna.local/?$fragment")
-            val access = callbackData.getQueryParameter("access_token")
-                ?: oauthCallback.getQueryParameter("access_token")
-            val refresh = callbackData.getQueryParameter("refresh_token")
-                ?: oauthCallback.getQueryParameter("refresh_token")
-            val callbackType = callbackData.getQueryParameter("type")
-                ?: oauthCallback.getQueryParameter("type")
-            if (callbackType == "recovery") showPasswordRecovery = true
-            if (!access.isNullOrBlank()) {
-                store.writeText("supabase_access_token", access)
-                if (!refresh.isNullOrBlank()) store.writeText("supabase_refresh_token", refresh)
-                runCatching { SupabaseClient.getUserId(access) }.getOrNull()?.let {
-                    store.writeText("supabase_user_id", it)
+            val expectedCallback = oauthCallback.scheme == "anna" &&
+                oauthCallback.host == "auth" && oauthCallback.path == "/callback"
+            if (!expectedCallback) {
+                oauthCallbackError = "Некорректная ссылка авторизации."
+            } else {
+                val fragment = oauthCallback.fragment.orEmpty()
+                val callbackData = Uri.parse("https://anna.local/?$fragment")
+                val access = callbackData.getQueryParameter("access_token")
+                    ?: oauthCallback.getQueryParameter("access_token")
+                val refresh = callbackData.getQueryParameter("refresh_token")
+                    ?: oauthCallback.getQueryParameter("refresh_token")
+                val callbackType = callbackData.getQueryParameter("type")
+                    ?: oauthCallback.getQueryParameter("type")
+
+                if (!access.isNullOrBlank()) {
+                    val verifiedUserId = runCatching {
+                        SupabaseClient.getUserId(access)
+                    }.getOrNull()
+                    if (!verifiedUserId.isNullOrBlank()) {
+                        store.writeText("supabase_access_token", access)
+                        store.writeText("supabase_refresh_token", refresh.orEmpty())
+                        store.writeText("supabase_user_id", verifiedUserId)
+                        if (callbackType == "recovery") showPasswordRecovery = true
+                        authenticated = true
+                    } else {
+                        oauthCallbackError = "Не удалось подтвердить сессию на сервере. Повторите вход."
+                    }
+                } else if (callbackType == "recovery") {
+                    oauthCallbackError = "Ссылка восстановления недействительна или устарела. Запросите новую."
                 }
-                authenticated = true
             }
             onOAuthCallbackConsumed()
         }
     }
 
     if (SupabaseClient.isConfigured && !authenticated) {
-        AuthScreen(store = store, onAuthenticated = { authenticated = true })
+        AuthScreen(
+            store = store,
+            onAuthenticated = { authenticated = true },
+            initialStatus = oauthCallbackError
+        )
         return
     }
 
