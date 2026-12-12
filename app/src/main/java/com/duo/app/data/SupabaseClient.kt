@@ -17,11 +17,18 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
 import java.util.Base64
+import java.security.MessageDigest
+import java.security.SecureRandom
 
 data class DuoAuthSession(
     val accessToken: String?,
     val refreshToken: String?,
     val userId: String?
+)
+
+data class DuoPkceChallenge(
+    val verifier: String,
+    val challenge: String
 )
 
 data class DuoInvite(
@@ -63,20 +70,43 @@ object SupabaseClient {
         get() = BuildConfig.SUPABASE_URL.isNotBlank() &&
             BuildConfig.SUPABASE_PUBLISHABLE_KEY.isNotBlank()
 
-    suspend fun signUp(email: String, password: String): DuoAuthSession {
+    fun createPkceChallenge(): DuoPkceChallenge {
+        val verifierBytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        val verifier = Base64.getUrlEncoder().withoutPadding().encodeToString(verifierBytes)
+        return DuoPkceChallenge(verifier, pkceChallenge(verifier))
+    }
+
+    internal fun pkceChallenge(verifier: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.UTF_8))
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(digest)
+    }
+
+    suspend fun signUp(email: String, password: String, codeChallenge: String): DuoAuthSession {
         val redirect = URLEncoder.encode("anna://auth/callback", "UTF-8")
-        return authRequest("signup?redirect_to=$redirect", JSONObject().put("email", email).put("password", password))
+        val body = JSONObject()
+            .put("email", email)
+            .put("password", password)
+            .put("code_challenge", codeChallenge)
+            .put("code_challenge_method", "s256")
+        return authRequest("signup?redirect_to=$redirect", body)
     }
 
     suspend fun signIn(email: String, password: String): DuoAuthSession =
         authRequest("token?grant_type=password", JSONObject().put("email", email).put("password", password))
 
-    fun googleOAuthUrl(): String {
+    fun googleOAuthUrl(codeChallenge: String): String {
         if (!isConfigured) throw IOException("Supabase не настроен.")
-        val redirect = java.net.URLEncoder.encode("anna://auth/callback", "UTF-8")
-        val key = java.net.URLEncoder.encode(BuildConfig.SUPABASE_PUBLISHABLE_KEY, "UTF-8")
-        return "${BuildConfig.SUPABASE_URL.trimEnd('/')}/auth/v1/authorize?provider=google&redirect_to=$redirect&apikey=$key"
+        val redirect = URLEncoder.encode("anna://auth/callback", "UTF-8")
+        val key = URLEncoder.encode(BuildConfig.SUPABASE_PUBLISHABLE_KEY, "UTF-8")
+        val challenge = URLEncoder.encode(codeChallenge, "UTF-8")
+        return "${BuildConfig.SUPABASE_URL.trimEnd('/')}/auth/v1/authorize?provider=google&redirect_to=$redirect&code_challenge=$challenge&code_challenge_method=s256&apikey=$key"
     }
+
+    suspend fun exchangeCodeForSession(code: String, codeVerifier: String): DuoAuthSession =
+        authRequest(
+            "token?grant_type=pkce",
+            JSONObject().put("auth_code", code).put("code_verifier", codeVerifier)
+        )
 
     suspend fun requestPhoneOtp(phone: String, createUser: Boolean) {
         if (!Regex("^\\+[1-9][0-9]{7,14}$").matches(phone)) {
@@ -88,9 +118,13 @@ object SupabaseClient {
     suspend fun verifyPhoneOtp(phone: String, token: String): DuoAuthSession =
         authRequest("verify", JSONObject().put("phone", phone).put("token", token).put("type", "sms"))
 
-    suspend fun requestPasswordReset(email: String) {
-        val redirect = java.net.URLEncoder.encode("anna://auth/callback", "UTF-8")
-        request("/auth/v1/recover?redirect_to=$redirect", JSONObject().put("email", email), null)
+    suspend fun requestPasswordReset(email: String, codeChallenge: String) {
+        val redirect = URLEncoder.encode("anna://auth/callback", "UTF-8")
+        val body = JSONObject()
+            .put("email", email)
+            .put("code_challenge", codeChallenge)
+            .put("code_challenge_method", "s256")
+        request("/auth/v1/recover?redirect_to=$redirect", body, null)
     }
 
     suspend fun updatePassword(newPassword: String, accessToken: String) {
