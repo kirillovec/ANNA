@@ -70,6 +70,7 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit, initialS
             store.writeText("local_store_owner_user_id", sessionUserId)
         }
         store.writeText("supabase_oauth_code_verifier", "")
+        store.writeText("supabase_oauth_flow_type", "")
         store.writeText("supabase_access_token", access)
         session.refreshToken?.let { store.writeText("supabase_refresh_token", it) }
         sessionUserId?.let { store.writeText("supabase_user_id", it) }
@@ -174,11 +175,13 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit, initialS
                             runCatching {
                                 val pkce = SupabaseClient.createPkceChallenge()
                                 store.writeText("supabase_oauth_code_verifier", pkce.verifier)
+                                store.writeText("supabase_oauth_flow_type", "oauth")
                                 context.startActivity(
                                     Intent(Intent.ACTION_VIEW, Uri.parse(SupabaseClient.googleOAuthUrl(pkce.challenge)))
                                 )
                             }.onFailure {
                                 store.writeText("supabase_oauth_code_verifier", "")
+                                store.writeText("supabase_oauth_flow_type", "")
                                 showError(it.message ?: "Не удалось открыть авторизацию Google.")
                             }
                         },
@@ -253,6 +256,7 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit, initialS
                                         val signupPkce = if (isRegistration) SupabaseClient.createPkceChallenge() else null
                                         if (signupPkce != null) {
                                             store.writeText("supabase_oauth_code_verifier", signupPkce.verifier)
+                                            store.writeText("supabase_oauth_flow_type", "signup")
                                         }
                                         val session = if (isRegistration) {
                                             SupabaseClient.signUp(cleanEmail, password, signupPkce!!.challenge)
@@ -287,6 +291,7 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit, initialS
                                     try {
                                         val pkce = SupabaseClient.createPkceChallenge()
                                         store.writeText("supabase_oauth_code_verifier", pkce.verifier)
+                                        store.writeText("supabase_oauth_flow_type", "recovery")
                                         SupabaseClient.requestPasswordReset(email.trim().lowercase(), pkce.challenge)
                                         status = "Письмо для восстановления отправлено, если такой аккаунт существует."
                                     } catch (error: Exception) {
