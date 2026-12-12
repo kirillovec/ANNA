@@ -162,7 +162,16 @@ fun DuoApp(
         return
     }
     if (showSettings) {
-        SettingsScreen(store, onBack = { showSettings = false })
+        SettingsScreen(
+            store,
+            onBack = { showSettings = false },
+            onCloudAccountDeleted = {
+                authenticated = false
+                showSettings = false
+                showPairing = false
+                showPasswordRecovery = false
+            }
+        )
         return
     }
 
@@ -326,10 +335,19 @@ private fun PasswordRecoveryScreen(store: LocalStore, onCompleted: () -> Unit) {
 }
 
 @Composable
-private fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
+private fun SettingsScreen(
+    store: LocalStore,
+    onBack: () -> Unit,
+    onCloudAccountDeleted: () -> Unit
+) {
     var confirmDelete by remember { mutableStateOf(false) }
+    var confirmCloudDelete by remember { mutableStateOf(false) }
+    var deletingCloudAccount by remember { mutableStateOf(false) }
+    var cloudDeleteStatus by remember { mutableStateOf("") }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val hasCloudAccount = SupabaseClient.isConfigured &&
+        store.readText("supabase_user_id").isNotBlank()
     Column(
         Modifier.fillMaxSize().padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -372,11 +390,89 @@ private fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
             Spacer(Modifier.width(8.dp))
             Text("Удалить локальные данные")
         }
+
+        if (hasCloudAccount) {
+            OutlinedButton(
+                onClick = { confirmCloudDelete = true },
+                enabled = !deletingCloudAccount,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+            ) {
+                Icon(Icons.Rounded.DeleteForever, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Удалить облачный аккаунт")
+            }
+            Text(
+                "Удаление аккаунта удалит вашу учётную запись. Если в паре останется второй участник, общие записи сохранятся для него, а авторство будет обезличено.",
+                color = muted,
+                fontSize = 12.sp
+            )
+        }
+        if (cloudDeleteStatus.isNotBlank()) {
+            Text(
+                cloudDeleteStatus,
+                color = if (cloudDeleteStatus.startsWith("Удаление завершено")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                fontSize = 12.sp
+            )
+        }
         Text(
             "Экспорт создаёт текстовую резервную копию. Храните её в безопасном месте: в ней могут быть личные сообщения и заметки.",
             color = muted, fontSize = 12.sp
         )
     }
+    if (confirmCloudDelete) {
+        AlertDialog(
+            onDismissRequest = { if (!deletingCloudAccount) confirmCloudDelete = false },
+            title = { Text("Удалить облачный аккаунт?") },
+            text = {
+                Text(
+                    "Это действие безвозвратно удалит ваш аккаунт. Если в паре остаётся второй участник, общие сообщения, фотографии и записи останутся у него, а сведения об авторстве будут обезличены. Если вы последний участник, пространство и его содержимое будут удалены."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !deletingCloudAccount,
+                    onClick = {
+                        scope.launch {
+                            deletingCloudAccount = true
+                            cloudDeleteStatus = ""
+                            try {
+                                val expectedUserId = store.readText("supabase_user_id")
+                                if (expectedUserId.isBlank()) throw IOException("Не удалось определить аккаунт. Войдите снова.")
+                                val refreshToken = store.readText("supabase_refresh_token")
+                                val accessToken = if (refreshToken.isNotBlank()) {
+                                    SupabaseClient.refreshSession(refreshToken).accessToken
+                                } else {
+                                    store.readText("supabase_access_token")
+                                }
+                                if (accessToken.isNullOrBlank()) throw IOException("Сессия истекла. Войдите снова и повторите удаление.")
+                                val verifiedUserId = SupabaseClient.getUserId(accessToken)
+                                if (verifiedUserId != expectedUserId) throw IOException("Текущая сессия не совпадает с аккаунтом на этом устройстве.")
+                                DuoOfflineQueue.cancelSync(context)
+                                SupabaseClient.deleteCloudAccount(accessToken)
+                                DuoOfflineQueue.clear(context)
+                                store.clearAll()
+                                confirmCloudDelete = false
+                                cloudDeleteStatus = "Удаление завершено. Аккаунт и локальные данные удалены."
+                                onCloudAccountDeleted()
+                            } catch (error: Exception) {
+                                cloudDeleteStatus = error.message ?: "Не удалось удалить облачный аккаунт. Повторите попытку."
+                            } finally {
+                                deletingCloudAccount = false
+                            }
+                        }
+                    }
+                ) { Text(if (deletingCloudAccount) "Удаляем…" else "Удалить аккаунт", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !deletingCloudAccount,
+                    onClick = { confirmCloudDelete = false }
+                ) { Text("Отмена") }
+            }
+        )
+    }
+
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
