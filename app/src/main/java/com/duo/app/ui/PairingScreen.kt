@@ -60,7 +60,13 @@ internal fun PairingScreen(store: LocalStore, onBack: () -> Unit, onSignedOut: (
             refreshToken = it
             store.writeText("supabase_refresh_token", it)
         }
-        session.userId?.let { store.writeText("supabase_user_id", it) }
+        session.userId?.let { userId ->
+            val previousOwner = store.readText("local_store_owner_user_id")
+                .ifBlank { store.readText("supabase_user_id") }
+            if (previousOwner.isNotBlank() && previousOwner != userId) store.clearUserContent()
+            store.writeText("local_store_owner_user_id", userId)
+            store.writeText("supabase_user_id", userId)
+        }
         if (!session.userId.isNullOrBlank()) DuoOfflineQueue.schedule(context)
     }
 
