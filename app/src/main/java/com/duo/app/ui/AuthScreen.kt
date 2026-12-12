@@ -96,6 +96,8 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit, initialS
         Column(
             Modifier
                 .fillMaxSize()
+                .systemBarsPadding()
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
