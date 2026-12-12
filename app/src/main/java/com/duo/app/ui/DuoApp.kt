@@ -10,6 +10,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -40,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import org.json.JSONObject
 import com.duo.app.data.DuoMessage
+import com.duo.app.data.DuoOfflineQueue
 import com.duo.app.data.DuoMemory
 import com.duo.app.data.DuoDiaryEntry
 import com.duo.app.data.DuoTask
@@ -97,34 +100,64 @@ fun DuoApp(
     LaunchedEffect(oauthCallback) {
         if (oauthCallback != null) {
             val expectedCallback = oauthCallback.scheme == "anna" &&
-                oauthCallback.host == "auth" && oauthCallback.path == "/callback"
+                oauthCallback.host == "auth" &&
+                oauthCallback.path == "/callback"
             if (!expectedCallback) {
                 oauthCallbackError = "Некорректная ссылка авторизации."
+                store.writeText("supabase_oauth_code_verifier", "")
+                store.writeText("supabase_oauth_flow_type", "")
             } else {
                 val fragment = oauthCallback.fragment.orEmpty()
                 val callbackData = Uri.parse("https://anna.local/?$fragment")
-                val access = callbackData.getQueryParameter("access_token")
-                    ?: oauthCallback.getQueryParameter("access_token")
-                val refresh = callbackData.getQueryParameter("refresh_token")
-                    ?: oauthCallback.getQueryParameter("refresh_token")
-                val callbackType = callbackData.getQueryParameter("type")
-                    ?: oauthCallback.getQueryParameter("type")
+                val callbackError = oauthCallback.getQueryParameter("error")
+                    ?: callbackData.getQueryParameter("error")
+                val callbackErrorDescription = oauthCallback.getQueryParameter("error_description")
+                    ?: callbackData.getQueryParameter("error_description")
+                val callbackType = oauthCallback.getQueryParameter("type")
+                    ?: callbackData.getQueryParameter("type")
+                val storedFlowType = store.readText("supabase_oauth_flow_type")
+                val code = oauthCallback.getQueryParameter("code")
 
-                if (!access.isNullOrBlank()) {
-                    val verifiedUserId = runCatching {
-                        SupabaseClient.getUserId(access)
-                    }.getOrNull()
-                    if (!verifiedUserId.isNullOrBlank()) {
+                if (!callbackError.isNullOrBlank()) {
+                    oauthCallbackError = callbackErrorDescription
+                        ?.takeIf { it.isNotBlank() }
+                        ?: "Авторизация отменена или отклонена провайдером."
+                    store.writeText("supabase_oauth_code_verifier", "")
+                    store.writeText("supabase_oauth_flow_type", "")
+                } else if (!code.isNullOrBlank()) {
+                    val verifier = store.readText("supabase_oauth_code_verifier")
+                    try {
+                        if (verifier.isBlank()) throw IOException("Ключ проверки PKCE не найден. Начните вход заново.")
+                        val session = SupabaseClient.exchangeCodeForSession(code, verifier)
+                        val access = session.accessToken
+                            ?: throw IOException("Supabase не вернул токен доступа.")
+                        val verifiedUserId = SupabaseClient.getUserId(access)
+                        val previousOwner = store.readText("local_store_owner_user_id")
+                            .ifBlank { store.readText("supabase_user_id") }
+                        if (previousOwner.isNotBlank() && previousOwner != verifiedUserId) {
+                            store.clearUserContent()
+                        }
+                        store.writeText("local_store_owner_user_id", verifiedUserId)
                         store.writeText("supabase_access_token", access)
-                        store.writeText("supabase_refresh_token", refresh.orEmpty())
+                        store.writeText("supabase_refresh_token", session.refreshToken.orEmpty())
                         store.writeText("supabase_user_id", verifiedUserId)
-                        if (callbackType == "recovery") showPasswordRecovery = true
+                        if (callbackType == "recovery" || storedFlowType == "recovery") showPasswordRecovery = true
+                        DuoOfflineQueue.schedule(context)
                         authenticated = true
-                    } else {
-                        oauthCallbackError = "Не удалось подтвердить сессию на сервере. Повторите вход."
+                    } catch (error: Exception) {
+                        oauthCallbackError = error.message ?: "Не удалось обменять код авторизации. Повторите вход."
+                    } finally {
+                        store.writeText("supabase_oauth_code_verifier", "")
+                        store.writeText("supabase_oauth_flow_type", "")
                     }
-                } else if (callbackType == "recovery") {
-                    oauthCallbackError = "Ссылка восстановления недействительна или устарела. Запросите новую."
+                } else {
+                    oauthCallbackError = if (callbackType == "recovery" || storedFlowType == "recovery") {
+                        "Ссылка восстановления недействительна или устарела. Запросите новую."
+                    } else {
+                        "Ссылка авторизации недействительна или устарела. Запросите новую."
+                    }
+                    store.writeText("supabase_oauth_code_verifier", "")
+                    store.writeText("supabase_oauth_flow_type", "")
                 }
             }
             onOAuthCallbackConsumed()
@@ -134,7 +167,10 @@ fun DuoApp(
     if (SupabaseClient.isConfigured && !authenticated) {
         AuthScreen(
             store = store,
-            onAuthenticated = { authenticated = true },
+            onAuthenticated = {
+                oauthCallbackError = ""
+                authenticated = true
+            },
             initialStatus = oauthCallbackError
         )
         return
@@ -158,7 +194,16 @@ fun DuoApp(
         return
     }
     if (showSettings) {
-        SettingsScreen(store, onBack = { showSettings = false })
+        SettingsScreen(
+            store,
+            onBack = { showSettings = false },
+            onCloudAccountDeleted = {
+                authenticated = false
+                showSettings = false
+                showPairing = false
+                showPasswordRecovery = false
+            }
+        )
         return
     }
 
@@ -209,7 +254,19 @@ internal class LocalStore(context: Context) {
     private val appContext = context.applicationContext
     private val prefs: SharedPreferences = createEncryptedPreferences(appContext)
 
-    init { migrateLegacyData() }
+    init {
+        migrateLegacyData()
+        val currentUserId = prefs.getString("supabase_user_id", "").orEmpty()
+        val previousOwner = prefs.getString("local_store_owner_user_id", "").orEmpty()
+        if (currentUserId.isNotBlank()) {
+            if (previousOwner.isNotBlank() && previousOwner != currentUserId) {
+                clearUserContent()
+            }
+            if (previousOwner != currentUserId) {
+                prefs.edit().putString("local_store_owner_user_id", currentUserId).apply()
+            }
+        }
+    }
 
     private fun createEncryptedPreferences(context: Context): SharedPreferences {
         val masterKey = MasterKey.Builder(context)
@@ -262,6 +319,22 @@ internal class LocalStore(context: Context) {
         put("format", "duo-local-export-v2")
     }.toString(2)
 
+    fun clearUserContent() {
+        prefs.edit()
+            .remove("messages")
+            .remove("memories")
+            .remove("tasks")
+            .remove("shopping")
+            .remove("events")
+            .remove("expenses")
+            .remove("mood")
+            .remove("wishes")
+            .remove("answers")
+            .remove("game_answers")
+            .remove("supabase_pair_id")
+            .apply()
+    }
+
     fun clearAll() {
         prefs.edit().clear().putBoolean("legacy_migrated", true).apply()
     }
@@ -277,13 +350,13 @@ private fun PasswordRecoveryScreen(store: LocalStore, onCompleted: () -> Unit) {
     var loading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     Column(
-        Modifier.fillMaxSize().padding(24.dp),
+        Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Spacer(Modifier.height(40.dp))
         Text("Новый пароль", fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Text("Придумайте новый пароль для вашего аккаунта «Анна».", color = muted)
+        Text("Придумайте новый пароль для вашего аккаунта «anna».", color = muted)
         OutlinedTextField(
             value = password, onValueChange = { password = it },
             modifier = Modifier.fillMaxWidth(), label = { Text("Новый пароль") },
@@ -322,11 +395,21 @@ private fun PasswordRecoveryScreen(store: LocalStore, onCompleted: () -> Unit) {
 }
 
 @Composable
-private fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
+private fun SettingsScreen(
+    store: LocalStore,
+    onBack: () -> Unit,
+    onCloudAccountDeleted: () -> Unit
+) {
     var confirmDelete by remember { mutableStateOf(false) }
+    var confirmCloudDelete by remember { mutableStateOf(false) }
+    var deletingCloudAccount by remember { mutableStateOf(false) }
+    var cloudDeleteStatus by remember { mutableStateOf("") }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val hasCloudAccount = SupabaseClient.isConfigured &&
+        store.readText("supabase_user_id").isNotBlank()
     Column(
-        Modifier.fillMaxSize().padding(20.dp),
+        Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -367,11 +450,93 @@ private fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
             Spacer(Modifier.width(8.dp))
             Text("Удалить локальные данные")
         }
+
+        if (hasCloudAccount) {
+            OutlinedButton(
+                onClick = { confirmCloudDelete = true },
+                enabled = !deletingCloudAccount,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+            ) {
+                Icon(Icons.Rounded.DeleteForever, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Удалить облачный аккаунт")
+            }
+            Text(
+                "Удаление аккаунта удалит вашу учётную запись. Если в паре останется второй участник, общие записи сохранятся для него, а авторство будет обезличено.",
+                color = muted,
+                fontSize = 12.sp
+            )
+        }
+        if (cloudDeleteStatus.isNotBlank()) {
+            Text(
+                cloudDeleteStatus,
+                color = if (cloudDeleteStatus.startsWith("Удаление завершено")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                fontSize = 12.sp
+            )
+        }
         Text(
             "Экспорт создаёт текстовую резервную копию. Храните её в безопасном месте: в ней могут быть личные сообщения и заметки.",
             color = muted, fontSize = 12.sp
         )
     }
+    if (confirmCloudDelete) {
+        AlertDialog(
+            onDismissRequest = { if (!deletingCloudAccount) confirmCloudDelete = false },
+            title = { Text("Удалить облачный аккаунт?") },
+            text = {
+                Text(
+                    "Это действие безвозвратно удалит ваш аккаунт. Если в паре остаётся второй участник, общие сообщения, фотографии и записи останутся у него, а сведения об авторстве будут обезличены. Если вы последний участник, пространство и его содержимое будут удалены."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !deletingCloudAccount,
+                    onClick = {
+                        scope.launch {
+                            deletingCloudAccount = true
+                            cloudDeleteStatus = ""
+                            try {
+                                val expectedUserId = store.readText("supabase_user_id")
+                                if (expectedUserId.isBlank()) throw IOException("Не удалось определить аккаунт. Войдите снова.")
+                                val refreshToken = store.readText("supabase_refresh_token")
+                                val accessToken = if (refreshToken.isNotBlank()) {
+                                    SupabaseClient.refreshSession(refreshToken).accessToken
+                                } else {
+                                    store.readText("supabase_access_token")
+                                }
+                                if (accessToken.isNullOrBlank()) throw IOException("Сессия истекла. Войдите снова и повторите удаление.")
+                                val verifiedUserId = SupabaseClient.getUserId(accessToken)
+                                if (verifiedUserId != expectedUserId) throw IOException("Текущая сессия не совпадает с аккаунтом на этом устройстве.")
+                                DuoOfflineQueue.cancelSync(context)
+                                SupabaseClient.deleteCloudAccount(accessToken)
+                                val queueCleared = runCatching { DuoOfflineQueue.clearForUser(context, expectedUserId) }.isSuccess
+                                store.clearAll()
+                                confirmCloudDelete = false
+                                cloudDeleteStatus = if (queueCleared) {
+                                    "Удаление завершено. Аккаунт и локальные данные удалены."
+                                } else {
+                                    "Облачный аккаунт удалён. Локальная очередь не была очищена; она остаётся зашифрованной и не будет отправлена без входа."
+                                }
+                                onCloudAccountDeleted()
+                            } catch (error: Exception) {
+                                cloudDeleteStatus = error.message ?: "Не удалось удалить облачный аккаунт. Повторите попытку."
+                            } finally {
+                                deletingCloudAccount = false
+                            }
+                        }
+                    }
+                ) { Text(if (deletingCloudAccount) "Удаляем…" else "Удалить аккаунт", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !deletingCloudAccount,
+                    onClick = { confirmCloudDelete = false }
+                ) { Text("Отмена") }
+            }
+        )
+    }
+
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -379,9 +544,12 @@ private fun SettingsScreen(store: LocalStore, onBack: () -> Unit) {
             text = { Text("Будут удалены локальные сообщения, воспоминания, задачи, покупки, события, расходы, настроение, желания, ответы, игровые ответы и сохранённые токены входа. Это действие нельзя отменить.") },
             confirmButton = {
                 TextButton(onClick = {
-                    store.clearAll()
-                    confirmDelete = false
-                    onBack()
+                    scope.launch {
+                        runCatching { DuoOfflineQueue.clear(context) }
+                        store.clearAll()
+                        confirmDelete = false
+                        onBack()
+                    }
                 }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
@@ -400,7 +568,7 @@ private fun HomeScreen(onPair: () -> Unit, onSettings: () -> Unit, pairConnected
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("АННА", color = MaterialTheme.colorScheme.primary,
+                Text("anna", color = MaterialTheme.colorScheme.primary,
                     fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = onSettings) {
@@ -413,7 +581,8 @@ private fun HomeScreen(onPair: () -> Unit, onSettings: () -> Unit, pairConnected
         }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEAE5)),
-                shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+                shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth(),
+                elevation = CardDefaults.cardElevation(defaultElevation = 9.dp)) {
                 Column(Modifier.padding(20.dp)) {
                     Text("ВАШЕ ПРОСТРАНСТВО", color = Color(0xFFD66F75), fontSize = 11.sp, letterSpacing = 2.sp)
                     Spacer(Modifier.height(12.dp))
@@ -444,7 +613,8 @@ private fun HomeScreen(onPair: () -> Unit, onSettings: () -> Unit, pairConnected
 @Composable
 private fun SectionCard(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+        shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)) {
         Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
             Spacer(Modifier.width(14.dp))

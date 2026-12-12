@@ -2,9 +2,13 @@ name: Android CI
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: [ "main", "master", "work/0.7.0-preserve-cloud-sync-ci" ]
   pull_request:
   workflow_dispatch:
+
+concurrency:
+  group: android-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -30,51 +34,143 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: "8.9"
-      - name: Install Android SDK packages
+          gradle-version: "8.14.4"
+      - name: Install Android 16 platform, build tools and test emulator (API 36/35)
+        shell: bash
         run: |
+          set -euo pipefail
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
           test -x "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null || true
-          "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
-      - name: Check Supabase configuration
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;35.0.0" "emulator" "system-images;android-35;aosp_atd;x86_64"
+          test -x "$ANDROID_HOME/platform-tools/adb"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - name: Run unit tests
+        run: gradle --no-daemon --stacktrace :app:testDebugUnitTest
+      - name: Audit release dependencies for common ads and analytics SDKs
+        shell: bash
         run: |
-          if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_PUBLISHABLE_KEY" ]; then
-            echo "Supabase client configuration is present."
+          gradle --no-daemon :app:dependencies --configuration releaseRuntimeClasspath > "$RUNNER_TEMP/release-dependencies.txt"
+          if grep -Ei 'play-services-ads|firebase-analytics|firebase-crashlytics|appsflyer|adjust-android|amplitude|mixpanel|segment-analytics|appmetrica|flurry|branch-sdk' "$RUNNER_TEMP/release-dependencies.txt"; then
+            echo "::warning::Review the listed dependency coordinates for Play Data Safety disclosures."
           else
-            echo "::warning::Supabase client configuration is missing; this APK will run in local-only mode."
+            echo "No common advertising or analytics SDK markers found in releaseRuntimeClasspath."
           fi
-      - name: Check Supabase Auth endpoint
-        if: env.SUPABASE_URL != '' && env.SUPABASE_PUBLISHABLE_KEY != ''
+      - name: Run SQLCipher Room migration instrumentation tests
+        timeout-minutes: 40
+        shell: bash
+        env:
+          ANDROID_SERIAL: emulator-5554
         run: |
-          STATUS="$(curl -sS -o "$RUNNER_TEMP/supabase-health.json" -w "%{http_code}" \
-            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
-            "$SUPABASE_URL/auth/v1/health")"
-          if [ "$STATUS" = "200" ]; then
-            echo "Supabase Auth endpoint is reachable."
-          else
-            echo "::warning::Supabase Auth endpoint returned HTTP $STATUS; check the project URL and service status."
+          set -euo pipefail
+          AVDMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name avdmanager | sort | tail -n 1)"
+          export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | "$AVDMANAGER" create avd --force --name anna-ci --package "system-images;android-35;aosp_atd;x86_64" --device pixel_2
+          AVD_INFO="$("$AVDMANAGER" list avd)"
+          printf '%s\n' "$AVD_INFO"
+          AVD_PATH="$(printf '%s\n' "$AVD_INFO" | awk '/Name: anna-ci/{found=1} found && /Path:/{print $2; exit}')"
+          if [ -z "$AVD_PATH" ]; then
+            AVD_PATH="$(find "$ANDROID_AVD_HOME" -maxdepth 2 -type d -name 'anna-ci.avd' -print -quit)"
           fi
-      - name: Check Supabase schema and invite RPC
-        if: env.SUPABASE_URL != '' && env.SUPABASE_PUBLISHABLE_KEY != ''
-        run: |
-          TABLE_BODY="$(curl -sS --max-time 20 \
-            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
-            "$SUPABASE_URL/rest/v1/duo_pairs?select=id&limit=0" || true)"
-          if echo "$TABLE_BODY" | grep -q "PGRST205"; then
-            echo "::warning::Supabase table public.duo_pairs is missing. Apply migrations."
-          else
-            echo "Supabase table endpoint did not report a missing-table error."
+          if [ -z "$AVD_PATH" ] || [ ! -d "$AVD_PATH" ]; then
+            echo "Could not locate the created anna-ci AVD."
+            exit 1
           fi
-          RPC_BODY="$(curl -sS --max-time 20 -X POST \
-            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
-            -H "Content-Type: application/json" -d '{}' \
-            "$SUPABASE_URL/rest/v1/rpc/duo_create_pair_invite" || true)"
-          if echo "$RPC_BODY" | grep -q "PGRST202"; then
-            echo "::warning::Pair invitation RPC is missing. Apply migrations."
+          AVD_CONFIG="$AVD_PATH/config.ini"
+          if [ -f "$AVD_CONFIG" ]; then
+            printf '\nhw.cpu.ncore=2\nhw.ramSize=4096\nhw.gpu.enabled=yes\n' >> "$AVD_CONFIG"
           else
-            echo "Pair invitation RPC endpoint did not report a missing-function error."
+            echo "AVD config file not found at $AVD_CONFIG; continuing with default hardware profile."
+            ls -la "$AVD_PATH"
           fi
+          timeout 15s adb start-server
+          # GitHub-hosted runners may not expose /dev/kvm; explicitly permit TCG software emulation.
+          export ANDROID_I_WANT_MY_TCG=yes
+          "$ANDROID_HOME/emulator/emulator" -port 5554 -avd anna-ci -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -accel off -no-metrics > "$RUNNER_TEMP/emulator-console.log" 2>&1 &
+          EMULATOR_PID=$!
+          cleanup() {
+            timeout 10s adb -s "$ANDROID_SERIAL" logcat -d -v threadtime > "$RUNNER_TEMP/android-test-logcat.txt" 2>/dev/null || true
+            timeout 10s adb -s "$ANDROID_SERIAL" emu kill >/dev/null 2>&1 || true
+            wait "$EMULATOR_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          # Do not let a stuck adb client consume the whole Actions step timeout.
+          device_ready=false
+          for attempt in $(seq 1 60); do
+            if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
+              echo "Android emulator process exited before registering with adb."
+              cat "$RUNNER_TEMP/emulator-console.log"
+              exit 1
+            fi
+            if timeout 10s adb -s "$ANDROID_SERIAL" get-state 2>/dev/null | grep -q '^device'; then
+              device_ready=true
+              break
+            fi
+            sleep 5
+          done
+          if [ "$device_ready" != true ]; then
+            echo "Emulator did not register with adb within 5 minutes."
+            adb devices -l || true
+            cat "$RUNNER_TEMP/emulator-console.log"
+            exit 1
+          fi
+
+          booted=false
+          for attempt in $(seq 1 300); do
+            if [ "$(timeout 10s adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = "1" ]; then
+              booted=true
+              break
+            fi
+            if (( attempt % 15 == 0 )); then
+              echo "Waiting for emulator boot: $((attempt * 2)) seconds"
+              timeout 10s adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null || true
+            fi
+            sleep 2
+          done
+          if [ "$booted" != true ]; then
+            echo "Emulator did not finish booting within 10 minutes."
+            adb devices -l || true
+            cat "$RUNNER_TEMP/emulator-console.log"
+            exit 1
+          fi
+          services_ready=false
+          for attempt in $(seq 1 180); do
+            SERVICES="$(timeout 10s adb -s "$ANDROID_SERIAL" shell 'service check package; service check activity; service check input' 2>&1 || true)"
+            if grep -q "Service package: found" <<< "$SERVICES" \
+              && grep -q "Service activity: found" <<< "$SERVICES" \
+              && grep -q "Service input: found" <<< "$SERVICES" \
+              && timeout 10s adb -s "$ANDROID_SERIAL" shell cmd package list packages >/dev/null 2>&1 \
+              && timeout 10s adb -s "$ANDROID_SERIAL" shell am get-current-user >/dev/null 2>&1; then
+              services_ready=true
+              break
+            fi
+            if (( attempt % 15 == 0 )); then
+              echo "Waiting for Android package/activity/input services: $((attempt * 2)) seconds"
+              printf '%s\n' "$SERVICES"
+            fi
+            sleep 2
+          done
+          if [ "$services_ready" != true ]; then
+            echo "Android package, activity and input services did not become ready."
+            timeout 10s adb -s "$ANDROID_SERIAL" shell service list 2>&1 || true
+            timeout 10s adb -s "$ANDROID_SERIAL" logcat -d -v threadtime -s SystemServer PackageManager ActivityManager 2>&1 || true
+            exit 1
+          fi
+          timeout 15m gradle --no-daemon --stacktrace --info :app:connectedDebugAndroidTest
+      - name: Upload Android test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ANNA-android-test-diagnostics
+          path: |
+            app/build/reports/androidTests/connected/debug/**
+            app/build/outputs/androidTest-results/connected/**
+            ${{ runner.temp }}/android-test-logcat.txt
+            ${{ runner.temp }}/emulator-console.log
+          if-no-files-found: warn
+          retention-days: 7
       - name: Build debug APK
         run: gradle --no-daemon --stacktrace -PSUPABASE_URL="$SUPABASE_URL" -PSUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" :app:assembleDebug
       - name: Verify APK exists

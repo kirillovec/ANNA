@@ -27,6 +27,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.duo.app.data.DuoAuthSession
+import com.duo.app.data.DuoOfflineQueue
 import com.duo.app.data.SupabaseClient
 import kotlinx.coroutines.launch
 import com.google.zxing.BarcodeFormat
@@ -51,6 +52,12 @@ internal fun PairingScreen(store: LocalStore, onBack: () -> Unit, onSignedOut: (
     LaunchedEffect(initialInviteCode) { if (initialInviteCode.isNotBlank()) inviteCode = initialInviteCode }
 
     fun saveSession(session: DuoAuthSession) {
+        if (session.userId.isNullOrBlank()) {
+            status = "Supabase не вернул идентификатор аккаунта. Повторите вход."
+            return
+        }
+        store.writeText("supabase_oauth_code_verifier", "")
+        store.writeText("supabase_oauth_flow_type", "")
         session.accessToken?.let {
             accessToken = it
             store.writeText("supabase_access_token", it)
@@ -59,7 +66,14 @@ internal fun PairingScreen(store: LocalStore, onBack: () -> Unit, onSignedOut: (
             refreshToken = it
             store.writeText("supabase_refresh_token", it)
         }
-        session.userId?.let { store.writeText("supabase_user_id", it) }
+        session.userId?.let { userId ->
+            val previousOwner = store.readText("local_store_owner_user_id")
+                .ifBlank { store.readText("supabase_user_id") }
+            if (previousOwner.isNotBlank() && previousOwner != userId) store.clearUserContent()
+            store.writeText("local_store_owner_user_id", userId)
+            store.writeText("supabase_user_id", userId)
+        }
+        if (!session.userId.isNullOrBlank()) DuoOfflineQueue.schedule(context)
     }
 
     suspend fun currentToken(): String {
@@ -72,7 +86,7 @@ internal fun PairingScreen(store: LocalStore, onBack: () -> Unit, onSignedOut: (
     }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         TextButton(onClick = onBack) { Text("← Назад") }
@@ -148,7 +162,10 @@ internal fun PairingScreen(store: LocalStore, onBack: () -> Unit, onSignedOut: (
                         loading = true
                         status = ""
                         try {
-                            val session = SupabaseClient.signUp(email, password)
+                            val pkce = SupabaseClient.createPkceChallenge()
+                            store.writeText("supabase_oauth_code_verifier", pkce.verifier)
+                            store.writeText("supabase_oauth_flow_type", "signup")
+                            val session = SupabaseClient.signUp(email, password, pkce.challenge)
                             if (session.accessToken.isNullOrBlank()) {
                                 status = "Аккаунт создан. Подтвердите адрес электронной почты, затем войдите."
                             } else {

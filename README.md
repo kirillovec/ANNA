@@ -17,22 +17,15 @@ Android-приложение для пары: личный чат, общие п
 
 ## Версия
 
-Текущая основная версия: **0.9.1** (versionCode 10).
+Основная ветка: **0.9.2** (versionCode 11). PR #3 готовит кандидат **0.11.1** (versionCode 12) с Android 16 (API 36), зашифрованной офлайн-очередью, повторной синхронизацией, изоляцией операций по аккаунтам и безопасной обработкой удаления облачного аккаунта.
 
-Изменения в 0.9.1:
-- Добавлены разрешения для чтения медиа (READ_MEDIA_IMAGES / READ_MEDIA_VIDEO + legacy storage).
-- Усилена сетевая безопасность: cleartext запрещён, добавлен network security config.
-- Отключён бэкап локальных зашифрованных данных (data extraction rules).
-- Улучшены ProGuard-rules для стабильного release-сжатия.
-- Мелкие улучшения Manifest (windowSoftInputMode, fullBackupContent).
-
-Подписанный релиз собирается workflow **Android Release**. Последний успешный запуск (0.9.0): [Android Release](https://github.com/kirillovec/ANNA/actions/runs/48688661247). Артефакт `Anna-release-main` содержит `app-release.apk` и `app-release.aab`.
+Кандидат 0.11.1 не считается production-релизом до прохождения Android instrumentation-тестов, проверки подписи APK/AAB, синхронизации PR с актуальной `main` и реальных тестов Auth/Storage на двух аккаунтах.
 
 ## Облачная настройка — обязательный этап
 
 Код backend и SQL-миграции находятся в `supabase/migrations/`. GitHub Actions уже подтверждает наличие `SUPABASE_URL` и `SUPABASE_PUBLISHABLE_KEY`, доступность Supabase Auth endpoint и отсутствие ошибок о пропавших таблице пары и RPC приглашений. Для завершения проверки backend владелец Supabase должен:
 
-1. Убедиться, что миграции `0001`–`0011` применены строго по порядку.
+1. Убедиться, что все timestamped SQL-миграции из `supabase/migrations/` применены строго по порядку и версия базы совпадает с репозиторием.
 2. Выполнить `supabase/verification/verify_backend.sql` в SQL Editor — он проверяет RLS, RPC-права и приватный Storage bucket, включая MP4.
 3. Включить Email Auth. Для Google OAuth и SMS дополнительно настроить Google OAuth credentials и SMS-провайдера.
 4. Проверить создание пары, приглашение и синхронизацию на двух отдельных аккаунтах и двух устройствах.
@@ -53,3 +46,6 @@ Android-приложение для пары: личный чат, общие п
 - Обновление чата выполняется вручную; realtime и push-уведомления пока не реализованы.
 - Восстановление пароля открывает приложение по ссылке из письма и позволяет задать новый пароль. Срок действия ссылки определяется настройками Supabase.
 - Политика удаления аккаунта и серверных данных, резервное копирование и production privacy review требуют отдельного завершения.
+
+
+Сборка кандидата PR #3 выполняется отдельным workflow `ANNA PR #3 signed release candidate`; он проверяет подписи APK/AAB и метаданные `com.duo.app`, versionCode 10, versionName 0.10.0.
