@@ -57,7 +57,7 @@ jobs:
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
           test -x "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null || true
-          "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;35.0.0"
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;35.0.0" "ndk;28.0.12433566"
       - name: Decode signing key
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -96,27 +96,28 @@ jobs:
           grep -q "PAGE_ALIGNMENT_16K" "$RUNNER_TEMP/anna-bundle-config.txt"
 
           EXTRACT="$RUNNER_TEMP/anna-native-libs"
+          LLVM_OBJDUMP="$ANDROID_HOME/ndk/28.0.12433566/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objdump"
+          test -x "$LLVM_OBJDUMP"
           mkdir -p "$EXTRACT"
           unzip -q "$APK" 'lib/*/*.so' -d "$EXTRACT"
           shopt -s nullglob
-          LIBS=("$EXTRACT"/lib/*/*.so)
+          LIBS=("$EXTRACT"/lib/arm64-v8a/*.so "$EXTRACT"/lib/x86_64/*.so)
           if (("${#LIBS[@]}" == 0)); then
-            echo "::error::No native libraries were found to verify."
+            echo "::error::No 64-bit native libraries were found to verify."
             exit 1
           fi
           for LIB in "${LIBS[@]}"; do
-            mapfile -t ALIGNMENTS < <(readelf -l "$LIB" | awk '$1 == "LOAD" { print $NF }')
+            mapfile -t ALIGNMENTS < <("$LLVM_OBJDUMP" -p "$LIB" | awk '$1 == "LOAD" { print $NF }')
             if (("${#ALIGNMENTS[@]}" == 0)); then
               echo "::error::No ELF LOAD segments found in $LIB"
               exit 1
             fi
             for ALIGN in "${ALIGNMENTS[@]}"; do
-              if [[ ! "$ALIGN" =~ ^0x[0-9a-fA-F]+$ ]]; then
-                echo "::error::Unexpected ELF alignment '$ALIGN' in $LIB"
+              if [[ ! "$ALIGN" =~ ^2\\*\\*([0-9]+)$ ]]; then
+                echo "::error::Unexpected ELF LOAD alignment '$ALIGN' in $LIB"
                 exit 1
               fi
-              VALUE=$((16#${ALIGN#0x}))
-              if (( VALUE < 16384 )); then
+              if (( BASH_REMATCH[1] < 14 )); then
                 echo "::error::$LIB has a LOAD segment aligned to $ALIGN (less than 16 KB)"
                 exit 1
               fi
