@@ -99,7 +99,7 @@ jobs:
         with:
           name: Anna-release-main
           repository: ${{ github.repository }}
-          run-id: 48070055344
+          run-id: 48960295921
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/anna-main-release
       - name: Compare package metadata and signing identity with main
@@ -136,10 +136,10 @@ jobs:
           test "$MAIN_APK_CERT" = "$PR_APK_CERT"
           test "$MAIN_AAB_CERT" = "$PR_AAB_CERT"
           test "$PR_APK_CERT" = "$PR_AAB_CERT"
-          "$AAPT" dump badging "$MAIN_APK" | grep -F "package: name='com.duo.app' versionCode='9' versionName='0.9.0'"
+          "$AAPT" dump badging "$MAIN_APK" | grep -F "package: name='com.duo.app' versionCode='11' versionName='0.9.2'"
           "$AAPT" dump badging "$PR_APK" | grep -F "package: name='com.duo.app' versionCode='12' versionName='0.11.1'"
           echo "Main and PR APK/AAB use the same SHA-256 signing certificate: $PR_APK_CERT"
-          echo "Main package: com.duo.app 0.9.0 (versionCode 9)"
+          echo "Main package: com.duo.app 0.9.2 (versionCode 11)"
           echo "PR package: com.duo.app 0.11.1 (versionCode 12)"
           sha256sum "$MAIN_APK" "$MAIN_AAB" "$PR_APK" "$PR_AAB"
       - name: Upload signed PR #3 release
