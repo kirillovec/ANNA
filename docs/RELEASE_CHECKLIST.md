@@ -1,10 +1,10 @@
-# ANNA 0.7.0 / 1.0 Release Checklist
+# ANNA 0.11.1 Release Checklist
 
 Related issue: #1
 
 ## Backend
 
-- [x] All 15 migrations applied to the user-confirmed test Supabase project (0001–0013 plus two timestamped RLS/private-RPC hardening migrations)
+- [x] All 19 timestamped migrations applied to the connected Supabase project, matching `supabase/migrations/`
 - [x] Read-only schema/RLS/privilege verification passed
 - [x] Transaction-wrapped deletion fixture test passed for partner retention and final-member deletion (rolled back; no persistent test data)
 - [ ] Confirm connected project is the intended staging environment before deploying destructive Edge Functions
@@ -42,7 +42,7 @@ Related issue: #1
 ## Release
 
 - [x] API 36 compile/target configuration
-- [x] Version code/name set to 7 / 0.7.0 release candidate
+- [x] Version code/name set to 12 / 0.11.1 release candidate
 - [ ] Configure release signing secrets and run signed APK + AAB workflow
 - [ ] Public, complete Privacy Policy URL linked in app and Play Console
 - [ ] Data Safety and account/data deletion declarations completed accurately
