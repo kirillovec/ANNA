@@ -222,7 +222,13 @@ internal class LocalStore(context: Context) {
     private val appContext = context.applicationContext
     private val prefs: SharedPreferences = createEncryptedPreferences(appContext)
 
-    init { migrateLegacyData() }
+    init {
+        migrateLegacyData()
+        val currentUserId = prefs.getString("supabase_user_id", "").orEmpty()
+        if (prefs.getString("local_store_owner_user_id", "").isNullOrBlank() && currentUserId.isNotBlank()) {
+            prefs.edit().putString("local_store_owner_user_id", currentUserId).apply()
+        }
+    }
 
     private fun createEncryptedPreferences(context: Context): SharedPreferences {
         val masterKey = MasterKey.Builder(context)
@@ -274,6 +280,22 @@ internal class LocalStore(context: Context) {
         }
         put("format", "duo-local-export-v2")
     }.toString(2)
+
+    fun clearUserContent() {
+        prefs.edit()
+            .remove("messages")
+            .remove("memories")
+            .remove("tasks")
+            .remove("shopping")
+            .remove("events")
+            .remove("expenses")
+            .remove("mood")
+            .remove("wishes")
+            .remove("answers")
+            .remove("game_answers")
+            .remove("supabase_pair_id")
+            .apply()
+    }
 
     fun clearAll() {
         prefs.edit().clear().putBoolean("legacy_migrated", true).apply()
