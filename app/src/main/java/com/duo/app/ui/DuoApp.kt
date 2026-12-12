@@ -450,7 +450,7 @@ private fun SettingsScreen(
                                 if (verifiedUserId != expectedUserId) throw IOException("Текущая сессия не совпадает с аккаунтом на этом устройстве.")
                                 DuoOfflineQueue.cancelSync(context)
                                 SupabaseClient.deleteCloudAccount(accessToken)
-                                val queueCleared = runCatching { DuoOfflineQueue.clear(context) }.isSuccess
+                                val queueCleared = runCatching { DuoOfflineQueue.clearForUser(context, expectedUserId) }.isSuccess
                                 store.clearAll()
                                 confirmCloudDelete = false
                                 cloudDeleteStatus = if (queueCleared) {
