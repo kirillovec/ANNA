@@ -61,14 +61,16 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit, initialS
             return
         }
         val sessionUserId = session.userId
-        if (!sessionUserId.isNullOrBlank()) {
-            val previousOwner = store.readText("local_store_owner_user_id")
-                .ifBlank { store.readText("supabase_user_id") }
-            if (previousOwner.isNotBlank() && previousOwner != sessionUserId) {
-                store.clearUserContent()
-            }
-            store.writeText("local_store_owner_user_id", sessionUserId)
+        if (sessionUserId.isNullOrBlank()) {
+            showError("Supabase не вернул идентификатор аккаунта. Повторите вход.")
+            return
         }
+        val previousOwner = store.readText("local_store_owner_user_id")
+            .ifBlank { store.readText("supabase_user_id") }
+        if (previousOwner.isNotBlank() && previousOwner != sessionUserId) {
+            store.clearUserContent()
+        }
+        store.writeText("local_store_owner_user_id", sessionUserId)
         store.writeText("supabase_oauth_code_verifier", "")
         store.writeText("supabase_oauth_flow_type", "")
         store.writeText("supabase_access_token", access)
