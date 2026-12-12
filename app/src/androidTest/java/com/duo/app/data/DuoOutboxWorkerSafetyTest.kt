@@ -6,8 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
-import net.sqlcipher.database.SQLiteDatabase
-import net.sqlcipher.database.SupportFactory
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -277,9 +276,9 @@ class DuoOutboxWorkerSafetyTest {
 
     private suspend fun withDatabase(name: String, block: suspend (DuoOutboxDao) -> Unit) {
         context.deleteDatabase(name)
-        SQLiteDatabase.loadLibs(context)
+        System.loadLibrary("sqlcipher")
         val db = Room.databaseBuilder(context, DuoOutboxDatabase::class.java, name)
-            .openHelperFactory(SupportFactory(SQLiteDatabase.getBytes("worker-safety-test".toCharArray())))
+            .openHelperFactory(SupportOpenHelperFactory("worker-safety-test".toByteArray(Charsets.UTF_8)))
             .addMigrations(DuoOutboxDatabase.MIGRATION_1_2, DuoOutboxDatabase.MIGRATION_2_3)
             .build()
         try {
@@ -293,9 +292,9 @@ class DuoOutboxWorkerSafetyTest {
 
     private suspend fun withCacheDatabase(name: String, block: suspend (DuoCacheDao) -> Unit) {
         context.deleteDatabase(name)
-        SQLiteDatabase.loadLibs(context)
+        System.loadLibrary("sqlcipher")
         val db = Room.databaseBuilder(context, DuoOutboxDatabase::class.java, name)
-            .openHelperFactory(SupportFactory(SQLiteDatabase.getBytes("cache-owner-test".toCharArray())))
+            .openHelperFactory(SupportOpenHelperFactory("cache-owner-test".toByteArray(Charsets.UTF_8)))
             .addMigrations(DuoOutboxDatabase.MIGRATION_1_2, DuoOutboxDatabase.MIGRATION_2_3)
             .build()
         try {
