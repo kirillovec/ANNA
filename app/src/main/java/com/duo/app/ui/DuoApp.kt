@@ -252,8 +252,14 @@ internal class LocalStore(context: Context) {
     init {
         migrateLegacyData()
         val currentUserId = prefs.getString("supabase_user_id", "").orEmpty()
-        if (prefs.getString("local_store_owner_user_id", "").isNullOrBlank() && currentUserId.isNotBlank()) {
-            prefs.edit().putString("local_store_owner_user_id", currentUserId).apply()
+        val previousOwner = prefs.getString("local_store_owner_user_id", "").orEmpty()
+        if (currentUserId.isNotBlank()) {
+            if (previousOwner.isNotBlank() && previousOwner != currentUserId) {
+                clearUserContent()
+            }
+            if (previousOwner != currentUserId) {
+                prefs.edit().putString("local_store_owner_user_id", currentUserId).apply()
+            }
         }
     }
 
