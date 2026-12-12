@@ -265,6 +265,13 @@ object DuoOfflineQueue {
         }
     }
 
+    suspend fun clearCacheForUser(context: Context, ownerUserId: String) {
+        if (ownerUserId.isBlank()) return
+        withContext(Dispatchers.IO) {
+            DuoOutboxDatabase.get(context.applicationContext).cache().clearForUser(ownerUserId)
+        }
+    }
+
     suspend fun enqueuePhoto(
         context: Context,
         ownerUserId: String,
