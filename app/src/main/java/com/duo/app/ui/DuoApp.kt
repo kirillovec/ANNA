@@ -450,10 +450,14 @@ private fun SettingsScreen(
                                 if (verifiedUserId != expectedUserId) throw IOException("Текущая сессия не совпадает с аккаунтом на этом устройстве.")
                                 DuoOfflineQueue.cancelSync(context)
                                 SupabaseClient.deleteCloudAccount(accessToken)
-                                DuoOfflineQueue.clear(context)
+                                val queueCleared = runCatching { DuoOfflineQueue.clear(context) }.isSuccess
                                 store.clearAll()
                                 confirmCloudDelete = false
-                                cloudDeleteStatus = "Удаление завершено. Аккаунт и локальные данные удалены."
+                                cloudDeleteStatus = if (queueCleared) {
+                                    "Удаление завершено. Аккаунт и локальные данные удалены."
+                                } else {
+                                    "Облачный аккаунт удалён. Локальная очередь не была очищена; она остаётся зашифрованной и не будет отправлена без входа."
+                                }
                                 onCloudAccountDeleted()
                             } catch (error: Exception) {
                                 cloudDeleteStatus = error.message ?: "Не удалось удалить облачный аккаунт. Повторите попытку."
