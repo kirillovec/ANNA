@@ -11,8 +11,7 @@ import androidx.room.RoomDatabase
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
-import net.sqlcipher.database.SQLiteDatabase
-import net.sqlcipher.database.SupportFactory
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Test
@@ -56,11 +55,11 @@ class DuoOutboxMigrationTest {
     fun migratesVersion1ThroughVersion3AndSupportsEncryptedCache() = runBlocking {
         val dbName = "duo-outbox-v1-migration-test.db"
         context.deleteDatabase(dbName)
-        SQLiteDatabase.loadLibs(context)
-        val passphrase = SQLiteDatabase.getBytes("duo-v1-test-key".toCharArray())
+        System.loadLibrary("sqlcipher")
+        val passphrase = "duo-v1-test-key".toByteArray(Charsets.UTF_8)
 
         val legacy = Room.databaseBuilder(context, LegacyOutboxV1Database::class.java, dbName)
-            .openHelperFactory(SupportFactory(passphrase.copyOf()))
+            .openHelperFactory(SupportOpenHelperFactory(passphrase.copyOf()))
             .build()
         legacy.outbox().insert(
             LegacyOutboxV1(
@@ -78,7 +77,7 @@ class DuoOutboxMigrationTest {
         legacy.close()
 
         val migrated = Room.databaseBuilder(context, DuoOutboxDatabase::class.java, dbName)
-            .openHelperFactory(SupportFactory(passphrase.copyOf()))
+            .openHelperFactory(SupportOpenHelperFactory(passphrase.copyOf()))
             .addMigrations(DuoOutboxDatabase.MIGRATION_1_2, DuoOutboxDatabase.MIGRATION_2_3)
             .build()
 
@@ -106,11 +105,11 @@ class DuoOutboxMigrationTest {
     fun migratesVersion2DeleteOperationsToVersion3() = runBlocking {
         val dbName = "duo-outbox-v2-migration-test.db"
         context.deleteDatabase(dbName)
-        SQLiteDatabase.loadLibs(context)
-        val passphrase = SQLiteDatabase.getBytes("duo-v2-test-key".toCharArray())
+        System.loadLibrary("sqlcipher")
+        val passphrase = "duo-v2-test-key".toByteArray(Charsets.UTF_8)
 
         val legacy = Room.databaseBuilder(context, LegacyOutboxV2Database::class.java, dbName)
-            .openHelperFactory(SupportFactory(passphrase.copyOf()))
+            .openHelperFactory(SupportOpenHelperFactory(passphrase.copyOf()))
             .build()
         legacy.outbox().enqueue(
             PendingDuoOperation(
@@ -126,7 +125,7 @@ class DuoOutboxMigrationTest {
         legacy.close()
 
         val migrated = Room.databaseBuilder(context, DuoOutboxDatabase::class.java, dbName)
-            .openHelperFactory(SupportFactory(passphrase.copyOf()))
+            .openHelperFactory(SupportOpenHelperFactory(passphrase.copyOf()))
             .addMigrations(DuoOutboxDatabase.MIGRATION_1_2, DuoOutboxDatabase.MIGRATION_2_3)
             .build()
 
