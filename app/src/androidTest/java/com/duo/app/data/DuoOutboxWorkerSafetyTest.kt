@@ -209,6 +209,45 @@ class DuoOutboxWorkerSafetyTest {
 
 
     @Test
+    fun clearingOneAccountDoesNotDiscardOtherAccountsOperationsOrCache() = runBlocking {
+        withDatabase("duo-outbox-clear-owner-test.db") { dao ->
+            dao.enqueue(operation("user-a", "delete-a"))
+            dao.enqueue(operation("user-b", "keep-b"))
+
+            dao.clearForUser("user-a")
+
+            assertTrue(dao.pending("user-a").isEmpty())
+            assertEquals(listOf("keep-b"), dao.pending("user-b").map { it.operationId })
+        }
+
+        withCacheDatabase("duo-cache-clear-owner-test.db") { dao ->
+            dao.put(
+                CachedDuoResponse(
+                    cacheKey = "user-a:tasks:pair-a",
+                    ownerUserId = "user-a",
+                    pairId = "pair-a",
+                    payloadJson = "[]",
+                    cachedAtMillis = 1L
+                )
+            )
+            dao.put(
+                CachedDuoResponse(
+                    cacheKey = "user-b:tasks:pair-b",
+                    ownerUserId = "user-b",
+                    pairId = "pair-b",
+                    payloadJson = "[{\"owner\":\"b\"}]",
+                    cachedAtMillis = 2L
+                )
+            )
+
+            dao.clearForUser("user-a")
+
+            assertNull(dao.get("user-a:tasks:pair-a", "user-a", "pair-a"))
+            assertEquals("[{\"owner\":\"b\"}]", dao.get("user-b:tasks:pair-b", "user-b", "pair-b"))
+        }
+    }
+
+    @Test
     fun cachedResponsesRemainScopedToTheRequestingAccount() = runBlocking {
         withCacheDatabase("duo-cache-owner-test.db") { dao ->
             dao.put(
