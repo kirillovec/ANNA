@@ -123,7 +123,7 @@ fun DuoApp(
                         ?.takeIf { it.isNotBlank() }
                         ?: "Авторизация отменена или отклонена провайдером."
                     store.writeText("supabase_oauth_code_verifier", "")
-                store.writeText("supabase_oauth_flow_type", "")
+                    store.writeText("supabase_oauth_flow_type", "")
                 } else if (!code.isNullOrBlank()) {
                     val verifier = store.readText("supabase_oauth_code_verifier")
                     try {
@@ -148,7 +148,7 @@ fun DuoApp(
                         oauthCallbackError = error.message ?: "Не удалось обменять код авторизации. Повторите вход."
                     } finally {
                         store.writeText("supabase_oauth_code_verifier", "")
-                store.writeText("supabase_oauth_flow_type", "")
+                        store.writeText("supabase_oauth_flow_type", "")
                     }
                 } else {
                     oauthCallbackError = if (callbackType == "recovery" || storedFlowType == "recovery") {
@@ -167,7 +167,10 @@ fun DuoApp(
     if (SupabaseClient.isConfigured && !authenticated) {
         AuthScreen(
             store = store,
-            onAuthenticated = { authenticated = true },
+            onAuthenticated = {
+                oauthCallbackError = ""
+                authenticated = true
+            },
             initialStatus = oauthCallbackError
         )
         return
