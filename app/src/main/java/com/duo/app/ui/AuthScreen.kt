@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.MailOutline
 import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -79,12 +80,17 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit, initialS
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
-                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // Google OAuth
                     OutlinedButton(
                         onClick = {
                             runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SupabaseClient.googleOAuthUrl())))
-                            }.onFailure { status = it.message ?: "Не удалось открыть Google." }
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(SupabaseClient.googleOAuthUrl()))
+                                )
+                            }.onFailure {
+                                status = it.message ?: "Не удалось открыть Google. Включите провайдер Google в Supabase Auth."
+                            }
                         },
                         modifier = Modifier.fillMaxWidth().height(52.dp),
                         shape = RoundedCornerShape(16.dp)
@@ -93,6 +99,26 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit, initialS
                         Spacer(Modifier.width(10.dp))
                         Text("Продолжить с Google", fontWeight = FontWeight.SemiBold)
                     }
+
+                    // Telegram entry: open Telegram + switch to phone OTP (most reliable without custom bot backend)
+                    OutlinedButton(
+                        onClick = {
+                            method = SignInMethod.PHONE
+                            status = "Войдите по номеру Telegram (SMS/код). Для полноценного Telegram Login настройте бота и провайдер в Supabase."
+                            runCatching {
+                                val tg = Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/"))
+                                context.startActivity(tg)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Icon(Icons.Rounded.Send, contentDescription = null)
+                        Spacer(Modifier.width(10.dp))
+                        Text("Продолжить с Telegram", fontWeight = FontWeight.SemiBold)
+                    }
+
+                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
 
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
@@ -112,20 +138,34 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit, initialS
                     }
 
                     if (method == SignInMethod.EMAIL) {
-                        Text(if (isRegistration) "Создать аккаунт" else "Рады снова видеть вас!",
-                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        OutlinedTextField(
-                            value = email, onValueChange = { email = it.trim() },
-                            modifier = Modifier.fillMaxWidth(), singleLine = true,
-                            label = { Text("Электронная почта") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next, autoCorrect = false)
+                        Text(
+                            if (isRegistration) "Создать аккаунт" else "Рады снова видеть вас!",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
                         )
                         OutlinedTextField(
-                            value = password, onValueChange = { password = it },
-                            modifier = Modifier.fillMaxWidth(), singleLine = true,
+                            value = email,
+                            onValueChange = { email = it.trim() },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("Электронная почта") },
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Email,
+                                imeAction = ImeAction.Next,
+                                autoCorrectEnabled = false
+                            )
+                        )
+                        OutlinedTextField(
+                            value = password,
+                            onValueChange = { password = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
                             label = { Text("Пароль") },
                             visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done)
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Password,
+                                imeAction = ImeAction.Done
+                            )
                         )
                         Button(
                             onClick = {
@@ -133,7 +173,11 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit, initialS
                                     loading = true
                                     status = ""
                                     try {
-                                        val session = if (isRegistration) SupabaseClient.signUp(email, password) else SupabaseClient.signIn(email, password)
+                                        val session = if (isRegistration) {
+                                            SupabaseClient.signUp(email, password)
+                                        } else {
+                                            SupabaseClient.signIn(email, password)
+                                        }
                                         if (session.accessToken.isNullOrBlank() && isRegistration) {
                                             status = "Аккаунт создан. Подтвердите почту по ссылке из письма, затем войдите."
                                         } else {
@@ -142,14 +186,20 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit, initialS
                                         }
                                     } catch (error: Exception) {
                                         status = error.message ?: "Не удалось выполнить запрос."
-                                    } finally { loading = false }
+                                    } finally {
+                                        loading = false
+                                    }
                                 }
                             },
                             enabled = !loading && email.contains("@") && password.length >= 6,
                             modifier = Modifier.fillMaxWidth().height(52.dp),
                             shape = RoundedCornerShape(16.dp)
                         ) {
-                            Text(if (loading) "Подождите…" else if (isRegistration) "Зарегистрироваться" else "Войти")
+                            Text(
+                                if (loading) "Подождите…"
+                                else if (isRegistration) "Зарегистрироваться"
+                                else "Войти"
+                            )
                         }
                         TextButton(
                             onClick = {
@@ -161,33 +211,53 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit, initialS
                                         status = "Письмо для восстановления отправлено, если такой аккаунт существует."
                                     } catch (error: Exception) {
                                         status = error.message ?: "Не удалось отправить письмо."
-                                    } finally { loading = false }
+                                    } finally {
+                                        loading = false
+                                    }
                                 }
                             },
                             enabled = !loading && email.contains("@"),
                             modifier = Modifier.align(Alignment.CenterHorizontally)
                         ) { Text("Забыли пароль?") }
-                        TextButton(onClick = { isRegistration = !isRegistration; status = "" },
-                            modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                            Text(if (isRegistration) "Уже есть аккаунт? Войти" else "Впервые здесь? Создать аккаунт")
+                        TextButton(
+                            onClick = { isRegistration = !isRegistration; status = "" },
+                            modifier = Modifier.align(Alignment.CenterHorizontally)
+                        ) {
+                            Text(
+                                if (isRegistration) "Уже есть аккаунт? Войти"
+                                else "Впервые здесь? Создать аккаунт"
+                            )
                         }
                     } else {
-                        Text(if (codeSent) "Введите код из SMS" else "Вход по номеру телефона",
-                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (codeSent) "Введите код из SMS"
+                            else "Вход по номеру (Telegram / SMS)",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
                         OutlinedTextField(
                             value = phone,
                             onValueChange = { phone = it.filter { ch -> ch.isDigit() || ch == '+' }.take(16) },
-                            modifier = Modifier.fillMaxWidth(), singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
                             label = { Text("Номер в международном формате") },
                             placeholder = { Text("+7… или +31…") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next)
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Phone,
+                                imeAction = ImeAction.Next
+                            )
                         )
                         if (codeSent) {
                             OutlinedTextField(
-                                value = smsCode, onValueChange = { smsCode = it.filter(Char::isDigit).take(8) },
-                                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                                value = smsCode,
+                                onValueChange = { smsCode = it.filter(Char::isDigit).take(8) },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
                                 label = { Text("Код подтверждения") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done)
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Number,
+                                    imeAction = ImeAction.Done
+                                )
                             )
                         }
                         Button(
@@ -199,31 +269,52 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit, initialS
                                         if (!codeSent) {
                                             SupabaseClient.requestPhoneOtp(phone)
                                             codeSent = true
-                                            status = "Код отправлен. Проверьте SMS."
+                                            status = "Код отправлен. Проверьте SMS (или код от Telegram, если настроен провайдер)."
                                         } else {
                                             saveSession(SupabaseClient.verifyPhoneOtp(phone, smsCode))
                                         }
                                     } catch (error: Exception) {
-                                        status = error.message ?: "Не удалось выполнить вход по телефону."
-                                    } finally { loading = false }
+                                        status = error.message
+                                            ?: "Не удалось выполнить вход по телефону. Включите Phone Auth в Supabase."
+                                    } finally {
+                                        loading = false
+                                    }
                                 }
                             },
-                            enabled = !loading && phone.startsWith("+") && phone.count { it.isDigit() } >= 8 && (!codeSent || smsCode.length >= 4),
+                            enabled = !loading &&
+                                phone.startsWith("+") &&
+                                phone.count { it.isDigit() } >= 8 &&
+                                (!codeSent || smsCode.length >= 4),
                             modifier = Modifier.fillMaxWidth().height(52.dp),
                             shape = RoundedCornerShape(16.dp)
-                        ) { Text(if (loading) "Подождите…" else if (codeSent) "Подтвердить код" else "Получить SMS-код") }
+                        ) {
+                            Text(
+                                if (loading) "Подождите…"
+                                else if (codeSent) "Подтвердить код"
+                                else "Получить код"
+                            )
+                        }
                         if (codeSent) {
-                            TextButton(onClick = { codeSent = false; smsCode = ""; status = "" }) { Text("Изменить номер") }
+                            TextButton(onClick = { codeSent = false; smsCode = ""; status = "" }) {
+                                Text("Изменить номер")
+                            }
                         }
                     }
                     if (status.isNotBlank()) {
-                        Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            status,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                 }
             }
             Spacer(Modifier.height(18.dp))
-            Text("Личное пространство для двоих · Ваши данные защищены",
-                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            Text(
+                "Личное пространство для двоих · Ваши данные защищены",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp
+            )
         }
     }
 }
