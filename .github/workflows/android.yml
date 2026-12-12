@@ -57,7 +57,7 @@ jobs:
             echo "No common advertising or analytics SDK markers found in releaseRuntimeClasspath."
           fi
       - name: Run SQLCipher Room migration instrumentation tests
-        timeout-minutes: 30
+        timeout-minutes: 40
         shell: bash
         env:
           ANDROID_SERIAL: emulator-5554
@@ -98,7 +98,7 @@ jobs:
 
           # Do not let a stuck adb client consume the whole Actions step timeout.
           device_ready=false
-          for _ in $(seq 1 60); do
+          for attempt in $(seq 1 60); do
             if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
               echo "Android emulator process exited before registering with adb."
               cat "$RUNNER_TEMP/emulator-console.log"
@@ -118,13 +118,13 @@ jobs:
           fi
 
           booted=false
-          for _ in $(seq 1 300); do
+          for attempt in $(seq 1 300); do
             if [ "$(timeout 10s adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = "1" ]; then
               booted=true
               break
             fi
-            if (( _ % 15 == 0 )); then
-              echo "Waiting for emulator boot: $((_ * 2)) seconds"
+            if (( attempt % 15 == 0 )); then
+              echo "Waiting for emulator boot: $((attempt * 2)) seconds"
               timeout 10s adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null || true
             fi
             sleep 2
@@ -135,16 +135,27 @@ jobs:
             cat "$RUNNER_TEMP/emulator-console.log"
             exit 1
           fi
-          input_ready=false
-          for _ in $(seq 1 90); do
-            if timeout 10s adb -s "$ANDROID_SERIAL" shell service check input 2>&1 | grep -q "found"; then
-              input_ready=true
+          services_ready=false
+          for attempt in $(seq 1 180); do
+            SERVICES="$(timeout 10s adb -s "$ANDROID_SERIAL" shell 'service check package; service check activity; service check input' 2>&1 || true)"
+            if grep -q "Service package: found" <<< "$SERVICES" \
+              && grep -q "Service activity: found" <<< "$SERVICES" \
+              && grep -q "Service input: found" <<< "$SERVICES" \
+              && timeout 10s adb -s "$ANDROID_SERIAL" shell cmd package list packages >/dev/null 2>&1 \
+              && timeout 10s adb -s "$ANDROID_SERIAL" shell am get-current-user >/dev/null 2>&1; then
+              services_ready=true
               break
+            fi
+            if (( attempt % 15 == 0 )); then
+              echo "Waiting for Android package/activity/input services: $((attempt * 2)) seconds"
+              printf '%s\n' "$SERVICES"
             fi
             sleep 2
           done
-          if [ "$input_ready" != true ]; then
-            echo "Android input service did not become ready."
+          if [ "$services_ready" != true ]; then
+            echo "Android package, activity and input services did not become ready."
+            timeout 10s adb -s "$ANDROID_SERIAL" shell service list 2>&1 || true
+            timeout 10s adb -s "$ANDROID_SERIAL" logcat -d -v threadtime -s SystemServer PackageManager ActivityManager 2>&1 || true
             exit 1
           fi
           timeout 15m gradle --no-daemon --stacktrace --info :app:connectedDebugAndroidTest
