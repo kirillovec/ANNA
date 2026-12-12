@@ -113,7 +113,7 @@ jobs:
               exit 1
             fi
             for ALIGN in "${ALIGNMENTS[@]}"; do
-              if [[ ! "$ALIGN" =~ ^2\\*\\*([0-9]+)$ ]]; then
+              if [[ ! "$ALIGN" =~ ^2\*\*([0-9]+)$ ]]; then
                 echo "::error::Unexpected ELF LOAD alignment '$ALIGN' in $LIB"
                 exit 1
               fi
