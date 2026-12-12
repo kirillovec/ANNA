@@ -102,20 +102,31 @@ fun DuoApp(
                 oauthCallback.path == "/callback"
             if (!expectedCallback) {
                 oauthCallbackError = "Некорректная ссылка авторизации."
+                store.writeText("supabase_oauth_code_verifier", "")
             } else {
                 val fragment = oauthCallback.fragment.orEmpty()
                 val callbackData = Uri.parse("https://anna.local/?$fragment")
-                val access = callbackData.getQueryParameter("access_token")
-                    ?: oauthCallback.getQueryParameter("access_token")
-                val refresh = callbackData.getQueryParameter("refresh_token")
-                    ?: oauthCallback.getQueryParameter("refresh_token")
-                val callbackType = callbackData.getQueryParameter("type")
-                    ?: oauthCallback.getQueryParameter("type")
-                if (!access.isNullOrBlank()) {
-                    val verifiedUserId = runCatching {
-                        SupabaseClient.getUserId(access)
-                    }.getOrNull()
-                    if (!verifiedUserId.isNullOrBlank()) {
+                val callbackError = oauthCallback.getQueryParameter("error")
+                    ?: callbackData.getQueryParameter("error")
+                val callbackErrorDescription = oauthCallback.getQueryParameter("error_description")
+                    ?: callbackData.getQueryParameter("error_description")
+                val callbackType = oauthCallback.getQueryParameter("type")
+                    ?: callbackData.getQueryParameter("type")
+                val code = oauthCallback.getQueryParameter("code")
+
+                if (!callbackError.isNullOrBlank()) {
+                    oauthCallbackError = callbackErrorDescription
+                        ?.takeIf { it.isNotBlank() }
+                        ?: "Авторизация отменена или отклонена провайдером."
+                    store.writeText("supabase_oauth_code_verifier", "")
+                } else if (!code.isNullOrBlank()) {
+                    val verifier = store.readText("supabase_oauth_code_verifier")
+                    try {
+                        if (verifier.isBlank()) throw IOException("Ключ проверки PKCE не найден. Начните вход заново.")
+                        val session = SupabaseClient.exchangeCodeForSession(code, verifier)
+                        val access = session.accessToken
+                            ?: throw IOException("Supabase не вернул токен доступа.")
+                        val verifiedUserId = SupabaseClient.getUserId(access)
                         val previousOwner = store.readText("local_store_owner_user_id")
                             .ifBlank { store.readText("supabase_user_id") }
                         if (previousOwner.isNotBlank() && previousOwner != verifiedUserId) {
@@ -123,18 +134,48 @@ fun DuoApp(
                         }
                         store.writeText("local_store_owner_user_id", verifiedUserId)
                         store.writeText("supabase_access_token", access)
-                        store.writeText("supabase_refresh_token", refresh.orEmpty())
+                        store.writeText("supabase_refresh_token", session.refreshToken.orEmpty())
                         store.writeText("supabase_user_id", verifiedUserId)
                         if (callbackType == "recovery") showPasswordRecovery = true
                         DuoOfflineQueue.schedule(context)
                         authenticated = true
-                    } else {
-                        oauthCallbackError = "Не удалось подтвердить сессию на сервере. Повторите вход."
+                    } catch (error: Exception) {
+                        oauthCallbackError = error.message ?: "Не удалось обменять код авторизации. Повторите вход."
+                    } finally {
+                        store.writeText("supabase_oauth_code_verifier", "")
                     }
-                } else if (callbackType == "recovery") {
-                    oauthCallbackError = "Ссылка восстановления недействительна или устарела. Запросите новую."
                 } else {
-                    oauthCallbackError = "Ссылка авторизации недействительна или устарела."
+                    // Compatibility for older confirmation/recovery links issued before PKCE was enabled.
+                    val access = callbackData.getQueryParameter("access_token")
+                        ?: oauthCallback.getQueryParameter("access_token")
+                    val refresh = callbackData.getQueryParameter("refresh_token")
+                        ?: oauthCallback.getQueryParameter("refresh_token")
+                    if (!access.isNullOrBlank()) {
+                        val verifiedUserId = runCatching {
+                            SupabaseClient.getUserId(access)
+                        }.getOrNull()
+                        if (!verifiedUserId.isNullOrBlank()) {
+                            val previousOwner = store.readText("local_store_owner_user_id")
+                                .ifBlank { store.readText("supabase_user_id") }
+                            if (previousOwner.isNotBlank() && previousOwner != verifiedUserId) {
+                                store.clearUserContent()
+                            }
+                            store.writeText("local_store_owner_user_id", verifiedUserId)
+                            store.writeText("supabase_access_token", access)
+                            store.writeText("supabase_refresh_token", refresh.orEmpty())
+                            store.writeText("supabase_user_id", verifiedUserId)
+                            if (callbackType == "recovery") showPasswordRecovery = true
+                            DuoOfflineQueue.schedule(context)
+                            authenticated = true
+                        } else {
+                            oauthCallbackError = "Не удалось подтвердить сессию на сервере. Повторите вход."
+                        }
+                    } else if (callbackType == "recovery") {
+                        oauthCallbackError = "Ссылка восстановления недействительна или устарела. Запросите новую."
+                    } else {
+                        oauthCallbackError = "Ссылка авторизации недействительна или устарела."
+                    }
+                    store.writeText("supabase_oauth_code_verifier", "")
                 }
             }
             onOAuthCallbackConsumed()
