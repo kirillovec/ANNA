@@ -218,7 +218,7 @@ object SupabaseClient {
                 lastRefreshSession = null
                 lastRefreshAtMs = 0L
             }
-            runCatching { DuoOfflineQueue.clearCache(appContext) }
+            runCatching { DuoOfflineQueue.clearCacheForUser(appContext, currentUserId) }
         }
     }
 
