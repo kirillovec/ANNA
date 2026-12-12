@@ -33,7 +33,7 @@ import kotlinx.coroutines.launch
 private enum class SignInMethod { EMAIL, PHONE }
 
 @Composable
-internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit) {
+internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit, initialStatus: String = "") {
     var method by remember { mutableStateOf(SignInMethod.EMAIL) }
     var isRegistration by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
@@ -42,8 +42,8 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit) {
     var smsCode by remember { mutableStateOf("") }
     var codeSent by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("") }
-    var statusIsError by remember { mutableStateOf(false) }
+    var status by remember(initialStatus) { mutableStateOf(initialStatus) }
+    var statusIsError by remember(initialStatus) { mutableStateOf(initialStatus.isNotBlank()) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val normalizedPhone = phone.trim().replace(Regex("[\\s()-]"), "")
