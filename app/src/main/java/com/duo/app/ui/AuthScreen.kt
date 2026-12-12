@@ -60,9 +60,18 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit, initialS
             showError("Сессия не получена. Подтвердите почту и повторите вход.")
             return
         }
+        val sessionUserId = session.userId
+        if (!sessionUserId.isNullOrBlank()) {
+            val previousOwner = store.readText("local_store_owner_user_id")
+                .ifBlank { store.readText("supabase_user_id") }
+            if (previousOwner.isNotBlank() && previousOwner != sessionUserId) {
+                store.clearUserContent()
+            }
+            store.writeText("local_store_owner_user_id", sessionUserId)
+        }
         store.writeText("supabase_access_token", access)
         session.refreshToken?.let { store.writeText("supabase_refresh_token", it) }
-        session.userId?.let { store.writeText("supabase_user_id", it) }
+        sessionUserId?.let { store.writeText("supabase_user_id", it) }
         if (!session.userId.isNullOrBlank()) DuoOfflineQueue.schedule(context)
         onAuthenticated()
     }
