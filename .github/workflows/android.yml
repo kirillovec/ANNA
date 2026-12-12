@@ -85,7 +85,7 @@ jobs:
             ls -la "$AVD_PATH"
           fi
           timeout 15s adb start-server
-          "$ANDROID_HOME/emulator/emulator" -port 5554 -avd anna-ci -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel auto -no-metrics > "$RUNNER_TEMP/emulator-console.log" 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -port 5554 -avd anna-ci -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel off -no-metrics > "$RUNNER_TEMP/emulator-console.log" 2>&1 &
           EMULATOR_PID=$!
           cleanup() {
             timeout 10s adb -s "$ANDROID_SERIAL" logcat -d -v threadtime > "$RUNNER_TEMP/android-test-logcat.txt" 2>/dev/null || true
