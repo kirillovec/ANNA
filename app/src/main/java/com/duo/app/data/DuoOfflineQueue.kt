@@ -28,8 +28,7 @@ import androidx.work.WorkerParameters
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import net.sqlcipher.database.SQLiteDatabase
-import net.sqlcipher.database.SupportFactory
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 import java.io.IOException
 import java.security.SecureRandom
 import java.util.UUID
@@ -149,7 +148,7 @@ abstract class DuoOutboxDatabase : RoomDatabase() {
         }
 
         private fun build(context: Context): DuoOutboxDatabase {
-            SQLiteDatabase.loadLibs(context)
+            System.loadLibrary("sqlcipher")
             val masterKey = MasterKey.Builder(context)
                 .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
                 .build()
@@ -169,9 +168,9 @@ abstract class DuoOutboxDatabase : RoomDatabase() {
                     "Could not persist encrypted database key"
                 }
             }
-            val passphrase = SQLiteDatabase.getBytes(encoded.toCharArray())
+            val passphrase = encoded.toByteArray(Charsets.UTF_8)
             return Room.databaseBuilder(context, DuoOutboxDatabase::class.java, "duo_outbox.db")
-                .openHelperFactory(SupportFactory(passphrase))
+                .openHelperFactory(SupportOpenHelperFactory(passphrase))
                 .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
         }
