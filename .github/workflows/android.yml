@@ -62,7 +62,7 @@ jobs:
             -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
             "$SUPABASE_URL/rest/v1/duo_pairs?select=id&limit=0" || true)"
           if echo "$TABLE_BODY" | grep -q "PGRST205"; then
-            echo "::warning::Supabase table public.duo_pairs is missing. Apply migrations 0001-0009."
+            echo "::warning::Supabase table public.duo_pairs is missing. Apply migrations."
           else
             echo "Supabase table endpoint did not report a missing-table error."
           fi
@@ -71,7 +71,7 @@ jobs:
             -H "Content-Type: application/json" -d '{}' \
             "$SUPABASE_URL/rest/v1/rpc/duo_create_pair_invite" || true)"
           if echo "$RPC_BODY" | grep -q "PGRST202"; then
-            echo "::warning::Pair invitation RPC is missing. Apply migrations 0001-0009."
+            echo "::warning::Pair invitation RPC is missing. Apply migrations."
           else
             echo "Pair invitation RPC endpoint did not report a missing-function error."
           fi
@@ -82,7 +82,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: DUO-debug-apk
+          name: ANNA-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
