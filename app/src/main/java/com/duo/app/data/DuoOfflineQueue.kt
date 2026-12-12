@@ -212,6 +212,17 @@ object DuoOfflineQueue {
         }
     }
 
+    suspend fun clearForUser(context: Context, ownerUserId: String) {
+        if (ownerUserId.isBlank()) return
+        val appContext = context.applicationContext
+        WorkManager.getInstance(appContext).cancelUniqueWork("duo-offline-outbox")
+        withContext(Dispatchers.IO) {
+            val database = DuoOutboxDatabase.get(appContext)
+            database.outbox().clearForUser(ownerUserId)
+            database.cache().clearForUser(ownerUserId)
+        }
+    }
+
     suspend fun cacheResponse(
         context: Context,
         ownerUserId: String,
