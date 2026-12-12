@@ -30,4 +30,23 @@ class LocalStoreAccountIsolationTest {
         assertEquals("", store.readText("supabase_pair_id"))
         store.clearAll()
     }
+
+    @Test
+    fun reopeningStoreWithDifferentSessionOwnerClearsPreviousAccountContent() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val initial = LocalStore(context)
+        initial.clearAll()
+        initial.write("messages", listOf("private message from account A"))
+        initial.writeText("local_store_owner_user_id", "user-a")
+        initial.writeText("supabase_user_id", "user-b")
+        initial.writeText("supabase_access_token", "token-for-user-b")
+
+        val reopened = LocalStore(context)
+
+        assertTrue(reopened.read("messages").isEmpty())
+        assertEquals("user-b", reopened.readText("local_store_owner_user_id"))
+        assertEquals("user-b", reopened.readText("supabase_user_id"))
+        assertEquals("token-for-user-b", reopened.readText("supabase_access_token"))
+        reopened.clearAll()
+    }
 }
