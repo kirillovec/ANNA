@@ -149,38 +149,13 @@ fun DuoApp(
                 store.writeText("supabase_oauth_flow_type", "")
                     }
                 } else {
-                    // Compatibility for older confirmation/recovery links issued before PKCE was enabled.
-                    val access = callbackData.getQueryParameter("access_token")
-                        ?: oauthCallback.getQueryParameter("access_token")
-                    val refresh = callbackData.getQueryParameter("refresh_token")
-                        ?: oauthCallback.getQueryParameter("refresh_token")
-                    if (!access.isNullOrBlank()) {
-                        val verifiedUserId = runCatching {
-                            SupabaseClient.getUserId(access)
-                        }.getOrNull()
-                        if (!verifiedUserId.isNullOrBlank()) {
-                            val previousOwner = store.readText("local_store_owner_user_id")
-                                .ifBlank { store.readText("supabase_user_id") }
-                            if (previousOwner.isNotBlank() && previousOwner != verifiedUserId) {
-                                store.clearUserContent()
-                            }
-                            store.writeText("local_store_owner_user_id", verifiedUserId)
-                            store.writeText("supabase_access_token", access)
-                            store.writeText("supabase_refresh_token", refresh.orEmpty())
-                            store.writeText("supabase_user_id", verifiedUserId)
-                            if (callbackType == "recovery" || storedFlowType == "recovery") showPasswordRecovery = true
-                            DuoOfflineQueue.schedule(context)
-                            authenticated = true
-                        } else {
-                            oauthCallbackError = "Не удалось подтвердить сессию на сервере. Повторите вход."
-                        }
-                    } else if (callbackType == "recovery") {
-                        oauthCallbackError = "Ссылка восстановления недействительна или устарела. Запросите новую."
+                    oauthCallbackError = if (callbackType == "recovery" || storedFlowType == "recovery") {
+                        "Ссылка восстановления недействительна или устарела. Запросите новую."
                     } else {
-                        oauthCallbackError = "Ссылка авторизации недействительна или устарела."
+                        "Ссылка авторизации недействительна или устарела. Запросите новую."
                     }
                     store.writeText("supabase_oauth_code_verifier", "")
-                store.writeText("supabase_oauth_flow_type", "")
+                    store.writeText("supabase_oauth_flow_type", "")
                 }
             }
             onOAuthCallbackConsumed()
