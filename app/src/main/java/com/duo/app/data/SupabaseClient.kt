@@ -170,6 +170,8 @@ object SupabaseClient {
         // while the network logout is still pending or unavailable.
         DuoOfflineQueue.cancelSync(appContext)
         val store = LocalStore(appContext)
+        val currentUserId = store.readText("supabase_user_id")
+        if (currentUserId.isNotBlank()) store.writeText("local_store_owner_user_id", currentUserId)
         store.writeText("supabase_access_token", "")
         store.writeText("supabase_refresh_token", "")
         store.writeText("supabase_user_id", "")
