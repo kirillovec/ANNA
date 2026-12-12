@@ -785,6 +785,11 @@ object SupabaseClient {
         if (!response.optBoolean("deleted")) {
             throw IOException(response.optString("error").ifBlank { "Сервер не подтвердил удаление аккаунта" })
         }
+        refreshMutex.withLock {
+            lastRefreshInput = null
+            lastRefreshSession = null
+            lastRefreshAtMs = 0L
+        }
     }
 
     suspend fun createInvite(accessToken: String): DuoInvite {
