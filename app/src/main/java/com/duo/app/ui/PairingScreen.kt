@@ -52,6 +52,8 @@ internal fun PairingScreen(store: LocalStore, onBack: () -> Unit, onSignedOut: (
     LaunchedEffect(initialInviteCode) { if (initialInviteCode.isNotBlank()) inviteCode = initialInviteCode }
 
     fun saveSession(session: DuoAuthSession) {
+        store.writeText("supabase_oauth_code_verifier", "")
+        store.writeText("supabase_oauth_flow_type", "")
         session.accessToken?.let {
             accessToken = it
             store.writeText("supabase_access_token", it)
@@ -156,7 +158,10 @@ internal fun PairingScreen(store: LocalStore, onBack: () -> Unit, onSignedOut: (
                         loading = true
                         status = ""
                         try {
-                            val session = SupabaseClient.signUp(email, password)
+                            val pkce = SupabaseClient.createPkceChallenge()
+                            store.writeText("supabase_oauth_code_verifier", pkce.verifier)
+                            store.writeText("supabase_oauth_flow_type", "signup")
+                            val session = SupabaseClient.signUp(email, password, pkce.challenge)
                             if (session.accessToken.isNullOrBlank()) {
                                 status = "Аккаунт создан. Подтвердите адрес электронной почты, затем войдите."
                             } else {
