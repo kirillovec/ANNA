@@ -4,7 +4,7 @@ This is an operator checklist. Do not deploy destructive account-deletion behavi
 
 ## 1. Apply database migrations to staging
 
-Migrations are in `supabase/migrations/`: base files `0001`–`0013`, followed by timestamped migrations `20261206160625_rls_policy_performance_cleanup.sql` and `20261206160928_move_security_definers_private.sql`. Apply all files in lexicographic order. The current account-deletion design is:
+Migrations are in `supabase/migrations/` as 19 timestamped SQL files. Apply every file in ascending version order; do not mix the old `0001`–`0013` numbering scheme with the timestamped migration history. The current account-deletion design is:
 
 - If one member leaves, the remaining member becomes pair owner. Shared content and photos remain; the departing member's author identifiers are anonymized.
 - If the final member leaves, the pair and its relational content are deleted in one database transaction.
@@ -18,7 +18,7 @@ supabase link --project-ref YOUR_STAGING_PROJECT_REF
 supabase db push
 ```
 
-Confirm all 15 migrations are recorded as applied. The two latest migrations consolidate duplicate RLS rules, add missing foreign-key indexes, and move SECURITY DEFINER implementations to the non-exposed `private` schema behind stable public SECURITY INVOKER RPC wrappers. Never put a service-role key in the Android app or Git repository.
+Confirm all 19 migrations are recorded as applied. Migrations `20261206160625_rls_policy_performance_cleanup.sql` and `20261206160928_move_security_definers_private.sql` consolidate duplicate RLS rules, add missing foreign-key indexes, and move SECURITY DEFINER implementations to the non-exposed `private` schema behind stable public SECURITY INVOKER RPC wrappers. The final migrations `20261210152527` and `20261210152733` revoke excess client table privileges and harden default privileges. Never put a service-role key in the Android app or Git repository.
 
 ## 2. Deploy the deletion Edge Function
 
