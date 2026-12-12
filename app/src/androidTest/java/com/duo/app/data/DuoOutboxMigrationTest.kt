@@ -99,6 +99,7 @@ class DuoOutboxMigrationTest {
         assertEquals(null, migrated.cache().get("messages:pair-a", "user-b", "pair-a"))
         migrated.close()
         context.deleteDatabase(dbName)
+        Unit
     }
 
     @Test
@@ -135,5 +136,6 @@ class DuoOutboxMigrationTest {
         assertEquals("delete-operation", pending.single().operationId)
         migrated.close()
         context.deleteDatabase(dbName)
+        Unit
     }
 }
