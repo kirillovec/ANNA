@@ -103,6 +103,7 @@ fun DuoApp(
             if (!expectedCallback) {
                 oauthCallbackError = "Некорректная ссылка авторизации."
                 store.writeText("supabase_oauth_code_verifier", "")
+                store.writeText("supabase_oauth_flow_type", "")
             } else {
                 val fragment = oauthCallback.fragment.orEmpty()
                 val callbackData = Uri.parse("https://anna.local/?$fragment")
@@ -112,6 +113,7 @@ fun DuoApp(
                     ?: callbackData.getQueryParameter("error_description")
                 val callbackType = oauthCallback.getQueryParameter("type")
                     ?: callbackData.getQueryParameter("type")
+                val storedFlowType = store.readText("supabase_oauth_flow_type")
                 val code = oauthCallback.getQueryParameter("code")
 
                 if (!callbackError.isNullOrBlank()) {
@@ -119,6 +121,7 @@ fun DuoApp(
                         ?.takeIf { it.isNotBlank() }
                         ?: "Авторизация отменена или отклонена провайдером."
                     store.writeText("supabase_oauth_code_verifier", "")
+                store.writeText("supabase_oauth_flow_type", "")
                 } else if (!code.isNullOrBlank()) {
                     val verifier = store.readText("supabase_oauth_code_verifier")
                     try {
@@ -136,13 +139,14 @@ fun DuoApp(
                         store.writeText("supabase_access_token", access)
                         store.writeText("supabase_refresh_token", session.refreshToken.orEmpty())
                         store.writeText("supabase_user_id", verifiedUserId)
-                        if (callbackType == "recovery") showPasswordRecovery = true
+                        if (callbackType == "recovery" || storedFlowType == "recovery") showPasswordRecovery = true
                         DuoOfflineQueue.schedule(context)
                         authenticated = true
                     } catch (error: Exception) {
                         oauthCallbackError = error.message ?: "Не удалось обменять код авторизации. Повторите вход."
                     } finally {
                         store.writeText("supabase_oauth_code_verifier", "")
+                store.writeText("supabase_oauth_flow_type", "")
                     }
                 } else {
                     // Compatibility for older confirmation/recovery links issued before PKCE was enabled.
@@ -164,7 +168,7 @@ fun DuoApp(
                             store.writeText("supabase_access_token", access)
                             store.writeText("supabase_refresh_token", refresh.orEmpty())
                             store.writeText("supabase_user_id", verifiedUserId)
-                            if (callbackType == "recovery") showPasswordRecovery = true
+                            if (callbackType == "recovery" || storedFlowType == "recovery") showPasswordRecovery = true
                             DuoOfflineQueue.schedule(context)
                             authenticated = true
                         } else {
@@ -176,6 +180,7 @@ fun DuoApp(
                         oauthCallbackError = "Ссылка авторизации недействительна или устарела."
                     }
                     store.writeText("supabase_oauth_code_verifier", "")
+                store.writeText("supabase_oauth_flow_type", "")
                 }
             }
             onOAuthCallbackConsumed()
