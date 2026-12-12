@@ -68,6 +68,9 @@ interface DuoCacheDao {
     @Query("SELECT payloadJson FROM duo_cache WHERE cacheKey = :cacheKey AND ownerUserId = :ownerUserId AND pairId = :pairId LIMIT 1")
     suspend fun get(cacheKey: String, ownerUserId: String, pairId: String): String?
 
+    @Query("DELETE FROM duo_cache WHERE ownerUserId = :ownerUserId")
+    suspend fun clearForUser(ownerUserId: String)
+
     @Query("DELETE FROM duo_cache")
     suspend fun clearAll()
 }
@@ -103,6 +106,9 @@ interface DuoOutboxDao {
 
     @Query("DELETE FROM duo_outbox WHERE isPermanentFailure = 1")
     suspend fun clearPermanentFailures()
+
+    @Query("DELETE FROM duo_outbox WHERE ownerUserId = :ownerUserId")
+    suspend fun clearForUser(ownerUserId: String)
 
     @Query("DELETE FROM duo_outbox")
     suspend fun clearAll()
