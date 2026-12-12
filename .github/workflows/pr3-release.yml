@@ -79,6 +79,50 @@ jobs:
             -PSUPABASE_URL="$SUPABASE_URL" \
             -PSUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" \
             :app:testDebugUnitTest :app:assembleRelease :app:bundleRelease
+      - name: Verify 16 KB page-size compatibility
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          AAB="app/build/outputs/bundle/release/app-release.aab"
+          ZIPALIGN="$ANDROID_HOME/build-tools/35.0.0/zipalign"
+          "$ZIPALIGN" -c -P 16 4 "$APK"
+
+          BUNDLETOOL="$RUNNER_TEMP/bundletool-all-1.18.1.jar"
+          curl -fsSL "https://github.com/google/bundletool/releases/download/1.18.1/bundletool-all-1.18.1.jar" -o "$BUNDLETOOL"
+          java -jar "$BUNDLETOOL" dump config --bundle="$AAB" > "$RUNNER_TEMP/anna-bundle-config.txt"
+          grep -q "PAGE_ALIGNMENT_16K" "$RUNNER_TEMP/anna-bundle-config.txt"
+
+          EXTRACT="$RUNNER_TEMP/anna-native-libs"
+          mkdir -p "$EXTRACT"
+          unzip -q "$APK" 'lib/*/*.so' -d "$EXTRACT"
+          shopt -s nullglob
+          LIBS=("$EXTRACT"/lib/*/*.so)
+          if (("${#LIBS[@]}" == 0)); then
+            echo "::error::No native libraries were found to verify."
+            exit 1
+          fi
+          for LIB in "${LIBS[@]}"; do
+            mapfile -t ALIGNMENTS < <(readelf -l "$LIB" | awk '$1 == "LOAD" { print $NF }')
+            if (("${#ALIGNMENTS[@]}" == 0)); then
+              echo "::error::No ELF LOAD segments found in $LIB"
+              exit 1
+            fi
+            for ALIGN in "${ALIGNMENTS[@]}"; do
+              if [[ ! "$ALIGN" =~ ^0x[0-9a-fA-F]+$ ]]; then
+                echo "::error::Unexpected ELF alignment '$ALIGN' in $LIB"
+                exit 1
+              fi
+              VALUE=$((16#${ALIGN#0x}))
+              if (( VALUE < 16384 )); then
+                echo "::error::$LIB has a LOAD segment aligned to $ALIGN (less than 16 KB)"
+                exit 1
+              fi
+            done
+            echo "16 KB ELF alignment verified: $LIB"
+          done
       - name: Verify package metadata and signatures
         env:
           ANDROID_HOME: /usr/local/lib/android/sdk
