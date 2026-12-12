@@ -52,6 +52,10 @@ internal fun PairingScreen(store: LocalStore, onBack: () -> Unit, onSignedOut: (
     LaunchedEffect(initialInviteCode) { if (initialInviteCode.isNotBlank()) inviteCode = initialInviteCode }
 
     fun saveSession(session: DuoAuthSession) {
+        if (session.userId.isNullOrBlank()) {
+            status = "Supabase не вернул идентификатор аккаунта. Повторите вход."
+            return
+        }
         store.writeText("supabase_oauth_code_verifier", "")
         store.writeText("supabase_oauth_flow_type", "")
         session.accessToken?.let {
