@@ -52,6 +52,35 @@ object SupabaseClient {
         get() = BuildConfig.SUPABASE_URL.isNotBlank() &&
             BuildConfig.SUPABASE_PUBLISHABLE_KEY.isNotBlank()
 
+    suspend fun checkAuthHealth(): String = withContext(Dispatchers.IO) {
+        if (!isConfigured) throw IOException("В APK отсутствуют SUPABASE_URL или SUPABASE_PUBLISHABLE_KEY.")
+        val base = BuildConfig.SUPABASE_URL.trim().trimEnd('/')
+        if (!base.startsWith("https://")) throw IOException("Адрес Supabase должен начинаться с https://.")
+        val connection = (URL("$base/auth/v1/health").openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 10_000
+            readTimeout = 15_000
+            setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY.trim())
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (status !in 200..299) throw IOException(authErrorMessage(body, status))
+            "Связь с Supabase установлена. HTTP $status"
+        } finally { connection.disconnect() }
+    }
+
+    private fun authErrorMessage(body: String, status: Int): String {
+        val json = runCatching { JSONObject(body) }.getOrNull()
+        val message = listOf("msg", "message", "error_description", "error", "error_code", "code")
+            .asSequence()
+            .mapNotNull { key -> json?.optString(key)?.takeIf { it.isNotBlank() && it != "null" } }
+            .firstOrNull()
+        return message ?: "Ошибка Supabase: HTTP $status"
+    }
+
     suspend fun signUp(email: String, password: String): DuoAuthSession {
         val redirect = java.net.URLEncoder.encode("anna://auth/callback", "UTF-8")
         return authRequest(
@@ -105,11 +134,7 @@ object SupabaseClient {
                 val stream = if (status in 200..299) connection.inputStream else connection.errorStream
                 val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
                 if (status !in 200..299) {
-                    val message = runCatching {
-                        val json = JSONObject(response)
-                        json.optString("msg").ifBlank { json.optString("message").ifBlank { "HTTP $status" } }
-                    }.getOrDefault("HTTP $status")
-                    throw IOException(message)
+                    throw IOException(authErrorMessage(response, status))
                 }
             } finally { connection.disconnect() }
         }
@@ -627,15 +652,7 @@ object SupabaseClient {
                 val stream = if (status in 200..299) connection.inputStream else connection.errorStream
                 val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
                 if (status !in 200..299) {
-                    val message = runCatching {
-                        val json = JSONObject(response)
-                        json.optString("msg").ifBlank {
-                            json.optString("message").ifBlank {
-                                json.optString("error_description").ifBlank { "HTTP $status" }
-                            }
-                        }
-                    }.getOrDefault("HTTP $status")
-                    throw IOException(message)
+                    throw IOException(authErrorMessage(response, status))
                 }
                 response
             } finally {
