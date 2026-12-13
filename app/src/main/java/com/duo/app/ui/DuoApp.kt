@@ -19,6 +19,7 @@ import android.media.MediaMetadataRetriever
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -410,6 +411,16 @@ private fun HomeScreen(onPair: () -> Unit, onSettings: () -> Unit, pairConnected
             Spacer(Modifier.height(18.dp))
             Text("Ваш общий мир.", fontSize = 30.sp, fontWeight = FontWeight.Bold)
             Text("Место, которое принадлежит только вам двоим.", color = muted, fontSize = 14.sp)
+            Spacer(Modifier.height(18.dp))
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEAE5)),
+                shape = RoundedCornerShape(28.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                CoupleSilhouette(
+                    Modifier.fillMaxWidth().height(196.dp).padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
         }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEAE5)),
@@ -438,6 +449,63 @@ private fun HomeScreen(onPair: () -> Unit, onSettings: () -> Unit, pairConnected
         item { SectionCard("Ваши данные на устройстве", "$messages сообщений · $memories воспоминаний · $tasks дел · $shopping покупок", Icons.Rounded.Storage) }
         item { SectionCard("Приватность", "Общие данные доступны только участникам пары. Фото и короткие видео отправляются в закрытый чат; для облачной работы нужен подключённый Supabase.", Icons.Rounded.Lock) }
         item { Text("Идеи для свиданий, разговоры, совместные желания и маленькие задания ждут вас во вкладке «Игры».", color = muted, fontSize = 12.sp) }
+    }
+}
+
+@Composable
+private fun CoupleSilhouette(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val ink = Color(0xFF101010)
+
+        // Мужчина слева: короткая стрижка и широкая линия плеч.
+        drawCircle(ink, h * 0.145f, androidx.compose.ui.geometry.Offset(w * 0.405f, h * 0.245f))
+        val maleHairline = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.265f, h * 0.245f)
+            cubicTo(w * 0.27f, h * 0.08f, w * 0.53f, h * 0.06f, w * 0.55f, h * 0.245f)
+            cubicTo(w * 0.49f, h * 0.18f, w * 0.34f, h * 0.18f, w * 0.265f, h * 0.245f)
+            close()
+        }
+        drawPath(maleHairline, ink)
+        val maleBody = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.365f, h * 0.39f)
+            lineTo(w * 0.365f, h * 0.48f)
+            cubicTo(w * 0.28f, h * 0.50f, w * 0.18f, h * 0.58f, w * 0.15f, h * 0.76f)
+            lineTo(w * 0.13f, h * 0.97f)
+            lineTo(w * 0.52f, h * 0.97f)
+            lineTo(w * 0.50f, h * 0.73f)
+            cubicTo(w * 0.49f, h * 0.59f, w * 0.45f, h * 0.52f, w * 0.43f, h * 0.48f)
+            lineTo(w * 0.43f, h * 0.39f)
+            close()
+        }
+        drawPath(maleBody, ink)
+
+        // Женщина справа: длинные волосы и мягкий силуэт плеч.
+        drawCircle(ink, h * 0.132f, androidx.compose.ui.geometry.Offset(w * 0.61f, h * 0.27f))
+        val femaleHair = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.48f, h * 0.27f)
+            cubicTo(w * 0.47f, h * 0.08f, w * 0.72f, h * 0.07f, w * 0.75f, h * 0.28f)
+            cubicTo(w * 0.77f, h * 0.43f, w * 0.73f, h * 0.55f, w * 0.70f, h * 0.61f)
+            lineTo(w * 0.67f, h * 0.48f)
+            cubicTo(w * 0.63f, h * 0.40f, w * 0.55f, h * 0.39f, w * 0.51f, h * 0.48f)
+            lineTo(w * 0.49f, h * 0.60f)
+            cubicTo(w * 0.45f, h * 0.49f, w * 0.46f, h * 0.36f, w * 0.48f, h * 0.27f)
+            close()
+        }
+        drawPath(femaleHair, ink)
+        val femaleBody = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.575f, h * 0.405f)
+            lineTo(w * 0.575f, h * 0.49f)
+            cubicTo(w * 0.52f, h * 0.53f, w * 0.48f, h * 0.62f, w * 0.49f, h * 0.76f)
+            lineTo(w * 0.47f, h * 0.97f)
+            lineTo(w * 0.86f, h * 0.97f)
+            lineTo(w * 0.82f, h * 0.75f)
+            cubicTo(w * 0.80f, h * 0.61f, w * 0.72f, h * 0.53f, w * 0.645f, h * 0.49f)
+            lineTo(w * 0.645f, h * 0.405f)
+            close()
+        }
+        drawPath(femaleBody, ink)
     }
 }
 
