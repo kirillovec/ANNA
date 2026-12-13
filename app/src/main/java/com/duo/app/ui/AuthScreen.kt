@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 private enum class SignInMethod { EMAIL, PHONE }
 
 @Composable
-internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit, initialStatus: String = "") {
+internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit, onContinueLocal: () -> Unit, initialStatus: String = "") {
     var method by remember { mutableStateOf(SignInMethod.EMAIL) }
     var isRegistration by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
@@ -40,6 +40,7 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit, initialS
     var smsCode by remember { mutableStateOf("") }
     var codeSent by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
+    var checkingConnection by remember { mutableStateOf(false) }
     var status by remember(initialStatus) { mutableStateOf(initialStatus) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -100,22 +101,32 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit, initialS
                         Text("Продолжить с Google", fontWeight = FontWeight.SemiBold)
                     }
 
-                    // Telegram entry: open Telegram + switch to phone OTP (most reliable without custom bot backend)
-                    OutlinedButton(
-                        onClick = {
-                            method = SignInMethod.PHONE
-                            status = "Войдите по номеру Telegram (SMS/код). Для полноценного Telegram Login настройте бота и провайдер в Supabase."
-                            runCatching {
-                                val tg = Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/"))
-                                context.startActivity(tg)
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Icon(Icons.Rounded.Send, contentDescription = null)
-                        Spacer(Modifier.width(10.dp))
-                        Text("Продолжить с Telegram", fontWeight = FontWeight.SemiBold)
+                    if (!SupabaseClient.isConfigured) {
+                        Text(
+                            "Облачная регистрация не подключена в этой сборке. Проверьте SUPABASE_URL и SUPABASE_PUBLISHABLE_KEY в GitHub Actions.",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    } else {
+                        TextButton(
+                            enabled = !checkingConnection && !loading,
+                            onClick = {
+                                scope.launch {
+                                    checkingConnection = true
+                                    status = ""
+                                    try {
+                                        status = SupabaseClient.checkAuthHealth()
+                                    } catch (error: Exception) {
+                                        status = error.message ?: "Не удалось связаться с Supabase."
+                                    } finally {
+                                        checkingConnection = false
+                                    }
+                                }
+                            },
+                            modifier = Modifier.align(Alignment.CenterHorizontally)
+                        ) {
+                            Text(if (checkingConnection) "Проверяем соединение…" else "Проверить соединение с сервером")
+                        }
                     }
 
                     HorizontalDivider(Modifier.padding(vertical = 4.dp))
@@ -173,10 +184,11 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit, initialS
                                     loading = true
                                     status = ""
                                     try {
+                                        val normalizedEmail = email.trim().lowercase(java.util.Locale.ROOT)
                                         val session = if (isRegistration) {
-                                            SupabaseClient.signUp(email, password)
+                                            SupabaseClient.signUp(normalizedEmail, password)
                                         } else {
-                                            SupabaseClient.signIn(email, password)
+                                            SupabaseClient.signIn(normalizedEmail, password)
                                         }
                                         if (session.accessToken.isNullOrBlank() && isRegistration) {
                                             status = "Аккаунт создан. Подтвердите почту по ссылке из письма, затем войдите."
@@ -309,7 +321,10 @@ internal fun AuthScreen(store: LocalStore, onAuthenticated: () -> Unit, initialS
                     }
                 }
             }
-            Spacer(Modifier.height(18.dp))
+            TextButton(onClick = onContinueLocal) {
+                Text("Продолжить без аккаунта")
+            }
+            Spacer(Modifier.height(8.dp))
             Text(
                 "Личное пространство для двоих · Ваши данные защищены",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
