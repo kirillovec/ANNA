@@ -10,6 +10,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -410,6 +411,16 @@ private fun HomeScreen(onPair: () -> Unit, onSettings: () -> Unit, pairConnected
             Spacer(Modifier.height(18.dp))
             Text("Ваш общий мир.", fontSize = 30.sp, fontWeight = FontWeight.Bold)
             Text("Место, которое принадлежит только вам двоим.", color = muted, fontSize = 14.sp)
+            Spacer(Modifier.height(18.dp))
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEAE5)),
+                shape = RoundedCornerShape(28.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                CoupleSilhouette(
+                    Modifier.fillMaxWidth().height(190.dp).padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
         }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEAE5)),
@@ -438,6 +449,47 @@ private fun HomeScreen(onPair: () -> Unit, onSettings: () -> Unit, pairConnected
         item { SectionCard("Ваши данные на устройстве", "$messages сообщений · $memories воспоминаний · $tasks дел · $shopping покупок", Icons.Rounded.Storage) }
         item { SectionCard("Приватность", "Общие данные доступны только участникам пары. Фото и короткие видео отправляются в закрытый чат; для облачной работы нужен подключённый Supabase.", Icons.Rounded.Lock) }
         item { Text("Идеи для свиданий, разговоры, совместные желания и маленькие задания ждут вас во вкладке «Игры».", color = muted, fontSize = 12.sp) }
+    }
+}
+
+@Composable
+private fun CoupleSilhouette(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val ink = Color(0xFF111111)
+
+        // Two heads, close together.
+        drawCircle(ink, radius = h * 0.145f, center = androidx.compose.ui.geometry.Offset(w * 0.405f, h * 0.285f))
+        drawCircle(ink, radius = h * 0.132f, center = androidx.compose.ui.geometry.Offset(w * 0.605f, h * 0.305f))
+
+        // Left figure: neck and softly rounded shoulders.
+        val leftBody = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.365f, h * 0.43f)
+            lineTo(w * 0.365f, h * 0.50f)
+            cubicTo(w * 0.31f, h * 0.53f, w * 0.22f, h * 0.57f, w * 0.19f, h * 0.70f)
+            lineTo(w * 0.16f, h * 0.96f)
+            lineTo(w * 0.51f, h * 0.96f)
+            lineTo(w * 0.49f, h * 0.72f)
+            cubicTo(w * 0.48f, h * 0.59f, w * 0.45f, h * 0.54f, w * 0.43f, h * 0.50f)
+            lineTo(w * 0.43f, h * 0.43f)
+            close()
+        }
+        drawPath(leftBody, ink)
+
+        // Right figure, slightly leaning toward the first.
+        val rightBody = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.575f, h * 0.44f)
+            lineTo(w * 0.575f, h * 0.51f)
+            cubicTo(w * 0.53f, h * 0.54f, w * 0.50f, h * 0.59f, w * 0.50f, h * 0.72f)
+            lineTo(w * 0.49f, h * 0.96f)
+            lineTo(w * 0.84f, h * 0.96f)
+            lineTo(w * 0.81f, h * 0.70f)
+            cubicTo(w * 0.78f, h * 0.57f, w * 0.69f, h * 0.53f, w * 0.64f, h * 0.50f)
+            lineTo(w * 0.64f, h * 0.44f)
+            close()
+        }
+        drawPath(rightBody, ink)
     }
 }
 
