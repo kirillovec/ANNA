@@ -79,6 +79,7 @@ fun DuoApp(
     var showPairing by remember { mutableStateOf(!pairInviteCode.isNullOrBlank()) }
     var showSettings by remember { mutableStateOf(false) }
     var showPasswordRecovery by remember { mutableStateOf(false) }
+    var localMode by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val store = remember { LocalStore(context) }
     var authenticated by remember {
@@ -131,10 +132,11 @@ fun DuoApp(
         }
     }
 
-    if (SupabaseClient.isConfigured && !authenticated) {
+    if (!authenticated && !localMode) {
         AuthScreen(
             store = store,
             onAuthenticated = { authenticated = true },
+            onContinueLocal = { localMode = true },
             initialStatus = oauthCallbackError
         )
         return
