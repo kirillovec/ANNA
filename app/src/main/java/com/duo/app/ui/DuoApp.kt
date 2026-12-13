@@ -458,10 +458,9 @@ private fun CoupleSilhouette(modifier: Modifier = Modifier) {
         val w = size.width
         val h = size.height
         val ink = Color(0xFF101010)
-        val Offset = androidx.compose.ui.geometry.Offset
 
         // Мужчина слева: короткая стрижка и широкая линия плеч.
-        drawCircle(ink, h * 0.145f, Offset(w * 0.405f, h * 0.245f))
+        drawCircle(ink, h * 0.145f, androidx.compose.ui.geometry.Offset(w * 0.405f, h * 0.245f))
         val maleHairline = androidx.compose.ui.graphics.Path().apply {
             moveTo(w * 0.265f, h * 0.245f)
             cubicTo(w * 0.27f, h * 0.08f, w * 0.53f, h * 0.06f, w * 0.55f, h * 0.245f)
@@ -483,7 +482,7 @@ private fun CoupleSilhouette(modifier: Modifier = Modifier) {
         drawPath(maleBody, ink)
 
         // Женщина справа: длинные волосы и мягкий силуэт плеч.
-        drawCircle(ink, h * 0.132f, Offset(w * 0.61f, h * 0.27f))
+        drawCircle(ink, h * 0.132f, androidx.compose.ui.geometry.Offset(w * 0.61f, h * 0.27f))
         val femaleHair = androidx.compose.ui.graphics.Path().apply {
             moveTo(w * 0.48f, h * 0.27f)
             cubicTo(w * 0.47f, h * 0.08f, w * 0.72f, h * 0.07f, w * 0.75f, h * 0.28f)
